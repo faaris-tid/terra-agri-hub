@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "terra-geo"
+version = "0.0.1"
+description = "Modul geoprocessing Terra Agri Hub"
+requires-python = ">=3.10"
+dependencies = [
+    "pyproj>=3.6",
+]
+
+[project.optional-dependencies]
+# Untuk membaca GeoTIFF (G1) dan membuat COG (G3).
+raster = [
+    "rasterio>=1.3",
+    "rio-cogeo>=5.0",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
