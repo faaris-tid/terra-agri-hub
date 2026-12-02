@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "terra-geo"
+version = "0.0.1"
+description = "Modul geoprocessing Terra Agri Hub"
+requires-python = ">=3.10"
+dependencies = [
+    "pyproj>=3.6",
+]
+
+[project.optional-dependencies]
+# Untuk reproyeksi vektor (G2) dan ekspor (G5).
+vektor = [
+    "geopandas>=1.0",
+    "pyogrio>=0.9",
+    "shapely>=2.0",
+]
+# Untuk membaca GeoTIFF (G1) dan membuat COG (G3).
+raster = [
+    "rasterio>=1.3",
+    "rio-cogeo>=5.0",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

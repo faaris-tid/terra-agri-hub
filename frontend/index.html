@@ -20,8 +20,8 @@
           <div class="nav-group">
             <a href="#" class="nav-item active">Geospasial</a>
             <div class="sub-menu">
-              <a href="#" class="sub-item active">WebGIS</a>
-              <a href="#" class="sub-item disabled" title="Tahap Lanjutan">Geoprocess</a>
+              <a href="#" id="nav-webgis" class="sub-item active">WebGIS</a>
+              <a href="#" id="nav-geoprocess" class="sub-item">Geoprocess</a>
             </div>
           </div>
 
@@ -42,6 +42,65 @@
       <main class="workspace">
         <div class="map-frame">
           <div id="map" class="map"></div>
+
+          <!-- Panel Drawer Geoprocessing (G1 - G5) -->
+          <div id="geoprocess-drawer" class="control-panel" style="display: none; top: 20px; left: 56px; right: auto; width: 340px; z-index: 30;">
+            <div class="panel-header">
+              <strong>Geoprocessing (G1–G5)</strong>
+              <button id="close-gp-btn" style="border:none; background:transparent; cursor:pointer; font-weight:bold; font-size:14px;">✕</button>
+            </div>
+
+            <label for="gp-file">1. Unggah File Vektor / Raster (.tif):</label>
+            <input type="file" id="gp-file" accept=".zip,.geojson,.json,.gpkg,.kml,.kmz,.tif,.tiff" style="margin-bottom: 8px; width: 100%;" />
+
+            <div id="gp-info" class="status-msg" style="margin-bottom: 10px;"></div>
+
+            <div id="gp-opsi-box" style="display: none;">
+              <label for="gp-crs">2. Sistem Koordinat Sumber (CRS):</label>
+              <select id="gp-crs" style="margin-bottom: 8px;">
+                <option value="EPSG:4326">EPSG:4326 — WGS 84</option>
+                <option value="EPSG:3857">EPSG:3857 — Web Mercator</option>
+                <option value="EPSG:32746">EPSG:32746 — UTM Zona 46S</option>
+                <option value="EPSG:32747">EPSG:32747 — UTM Zona 47S</option>
+                <option value="EPSG:32748">EPSG:32748 — UTM Zona 48S</option>
+                <option value="EPSG:32749">EPSG:32749 — UTM Zona 49S</option>
+                <option value="EPSG:32750">EPSG:32750 — UTM Zona 50S</option>
+                <option value="EPSG:32751">EPSG:32751 — UTM Zona 51S</option>
+                <option value="EPSG:32752">EPSG:32752 — UTM Zona 52S</option>
+                <option value="EPSG:32753">EPSG:32753 — UTM Zona 53S</option>
+                <option value="EPSG:32754">EPSG:32754 — UTM Zona 54S</option>
+              </select>
+
+              <div id="gp-raster-type-box" style="display: none; margin-bottom: 8px;">
+                <label for="gp-raster-type">Jenis Raster (G3):</label>
+                <select id="gp-raster-type">
+                  <option value="ortho">Orthomosaic RGB (WEBP/JPEG)</option>
+                  <option value="dsm">DSM / DEM Elevasi (DEFLATE)</option>
+                </select>
+              </div>
+
+              <button id="gp-run-btn" style="width: 100%; margin-bottom: 10px;">Proses & Tampilkan ke Peta</button>
+            </div>
+
+            <!-- Ekspor Vektor (G5) -->
+            <div id="gp-ekspor-box" style="display: none; border-top: 1px solid #e2e8f0; padding-top: 10px; margin-top: 6px;">
+              <label for="gp-ekspor-format">3. Ekspor Layer Vektor Aktif (G5):</label>
+              <select id="gp-ekspor-format" style="margin-bottom: 6px;">
+                <option value="geojson">GeoJSON (.geojson)</option>
+                <option value="shapefile">ESRI Shapefile (.zip)</option>
+                <option value="gpkg">GeoPackage (.gpkg)</option>
+              </select>
+              <select id="gp-ekspor-crs" style="margin-bottom: 8px;">
+                <option value="EPSG:4326">EPSG:4326 — WGS 84</option>
+                <option value="EPSG:32748">EPSG:32748 — UTM Zona 48S</option>
+                <option value="EPSG:32749">EPSG:32749 — UTM Zona 49S</option>
+                <option value="EPSG:32750">EPSG:32750 — UTM Zona 50S</option>
+                <option value="EPSG:3857">EPSG:3857 — Web Mercator</option>
+              </select>
+              <button id="gp-ekspor-btn" style="width: 100%; background: #0f766e;">Unduh Hasil Ekspor</button>
+              <div id="gp-ekspor-catatan" class="status-msg" style="margin-top: 6px;"></div>
+            </div>
+          </div>
 
           <!-- Panel Kontrol Data Frame CRS (ala ArcMap) -->
           <div class="control-panel">
