@@ -1,12 +1,12 @@
 # Spesifikasi WebGIS Tahap 1
 
-Status: draf awal. Dokumen ini hasil diskusi perancangan dan masih bisa berubah. Keputusan yang belum final dicatat di `keputusan.md`.
+Status: final untuk tahap 1. Dokumen ini menjadi acuan pengerjaan awal dan selaras dengan `keputusan.md`.
 
 ## 1. Tujuan
 
-Membuktikan fondasi geospasial Terra Agri Hub: data kebun dari sumber dan CRS (sistem koordinat) apa pun bisa masuk, ditumpuk dengan benar, diukur akurat, dan diekspor kembali.
+Membuktikan fondasi geospasial Terra Agri Hub: data kebun dari sumber dan CRS (sistem koordinat) apa pun bisa masuk, ditumpuk dengan benar menggunakan perilaku *Data Frame CRS* (seperti ArcMap), diukur akurat tanpa distorsi bentuk maupun ukuran, dan diekspor kembali.
 
-Di luar cakupan tahap 1: analisis AI, pemantauan vendor, deteksi bencana, dan pemrosesan foto mentah. Tahap 1 menerima **ortomosaik yang sudah jadi**.
+Di luar cakupan tahap 1: analisis AI, pemantauan vendor, deteksi bencana, pemrosesan foto mentah, serta dukungan sistem koordinat lokal DGN95 / TM-3. Tahap 1 menerima **ortomosaik yang sudah jadi**.
 
 ## 2. Posisi dalam sistem
 
@@ -27,14 +27,14 @@ WebGIS menjadi tulang punggung: klaster lain nantinya menyuplai atau memakai dat
 
 | Kelompok | Fitur | Prioritas |
 |---|---|---|
-| Peta | Tampilan peta dengan basemap, zoom, geser, pengukuran jarak dan luas | Wajib |
-| | Ganti CRS tampilan (Web Mercator, UTM zona lokal, EPSG lain lewat pencarian kode) | Wajib |
+| Peta | Tampilan peta dengan basemap OSM, zoom, geser, pengukuran jarak dan luas | Wajib |
+| | Pemilih *Data Frame CRS* (ganti proyeksi tampilan secara *on-the-fly*: Web Mercator, WGS84, UTM zona lokal, pencarian kode EPSG) | Wajib |
 | | Koordinat kursor dalam CRS terpilih | Wajib |
 | Struktur kebun | Hierarki estate, divisi, blok, dengan atribut (nama, tahun tanam, luas) | Wajib |
 | | Gambar dan edit batas blok di peta | Wajib |
 | Impor/ekspor | Impor Shapefile, GeoJSON, KML/KMZ, GeoPackage dengan konfirmasi CRS | Wajib |
 | | Ekspor blok ke GeoJSON, Shapefile, GeoPackage dalam CRS pilihan | Wajib |
-| Ortho | Impor GeoTIFF jadi, diubah ke COG/tile, tertaut ke blok dan tanggal terbang | Wajib |
+| Ortho | Unggah GeoTIFF jadi lewat web, diubah otomatis ke COG berpiramida, tertaut ke blok dan tanggal terbang | Wajib |
 | | Slider transparansi dan pembanding dua tanggal (swipe) | Tahap 1b |
 | Layer | Panel layer: nyala/mati, urutan, transparansi | Wajib |
 | Akun | Login dan peran sederhana (admin, manajer, operator) per estate | Wajib |
@@ -42,33 +42,31 @@ WebGIS menjadi tulang punggung: klaster lain nantinya menyuplai atau memakai dat
 
 ## 4. Arsitektur
 
-| Lapisan | Pilihan awal | Catatan |
+| Lapisan | Pilihan ditetapkan | Catatan |
 |---|---|---|
-| Peta di browser | OpenLayers + proj4js | Dukungan multi-CRS paling natural |
-| Server/API | Python (FastAPI) atau Node.js | Belum diputuskan |
-| Basis data | PostgreSQL + PostGIS | Geometri dan metadata |
-| Raster | GDAL / rio-cogeo | Konversi otomatis ke COG berpiramida dan reproyeksi di server |
+| Peta di browser | TypeScript + OpenLayers + proj4js | Mendukung proyeksi ulang (*on-the-fly*) untuk vektor, raster COG, dan basemap |
+| Server/API | Python (FastAPI) | Menangani API, antrean konversi, dan integrasi pustaka GIS/AI |
+| Basis data | PostgreSQL + PostGIS | Menyimpan geometri dalam `EPSG:4326` beserta metadata CRS asli |
+| Raster | GDAL / rio-cogeo | Konversi otomatis ke COG berpiramida dan reproyeksi di PC server lokal |
 | Penyajian tile | Langsung dari COG via *HTTP Range Requests* (`ol/source/GeoTIFF`) | Tanpa perlu *tile server* terpisah (GeoServer) di tahap 1 |
-| Penyimpanan file | *Object Storage* (MinIO/S3) atau *web server* yang mendukung *Byte-Range* | File asli disimpan terpisah sebagai arsip; COG disajikan ke web |
+| Penyimpanan file | Penyimpanan lokal di PC Server (mendukung *Byte-Range*) | File asli disimpan sebagai arsip; COG terkompresi disajikan ke web |
 
-Prinsip: reproyeksi dan kompresi piramida raster dilakukan di server, bukan di browser. Browser hanya mengambil potongan ubin (*byte-range*) yang dibutuhkan serta menangani titik dan garis dengan proj4js.
+Prinsip: reproyeksi dan kompresi piramida raster dilakukan di PC server lokal, bukan di browser. Browser hanya mengambil potongan ubin (*byte-range*) yang dibutuhkan serta melakukan proyeksi ulang tampilan *on-the-fly* dengan `proj4js`.
 
 ## 5. Tiga lapis CRS
 
 | Lapis | Pertanyaan | Aturan |
 |---|---|---|
-| Tampilan | Peta ditampilkan dalam proyeksi apa? | Default Web Mercator; pengguna bisa mengganti |
-| Data | Disimpan dalam CRS apa? | Lihat keputusan 1 di `keputusan.md`; CRS asli dan file asli selalu dicatat |
-| Hitung dan ekspor | Luas dan panjang dihitung dengan apa? | Geodesik atau UTM zona estate, terlepas dari CRS tampilan |
+| Tampilan (*Data Frame*) | Peta ditampilkan dalam proyeksi apa? | Default Web Mercator (`EPSG:3857`); pengguna bebas mengganti ke UTM lokal / WGS84 seperti di ArcMap tanpa mengubah bentuk atau ukuran data asli |
+| Data | Disimpan dalam CRS apa? | Disimpan dalam CRS kanonik `EPSG:4326`; CRS asli dan file asli selalu dicatat di `import_log` |
+| Hitung dan ekspor | Luas dan panjang dihitung dengan apa? | Geodesik atau UTM zona estate, dikunci saat data masuk/diubah sehingga tidak terpengaruh proyeksi layar |
 
 ## 6. CRS yang didukung di awal
 
-- EPSG:4326 (WGS84) dan EPSG:3857 (Web Mercator).
-- UTM WGS84 zona 46 sampai 54, utara dan selatan.
-- DGN95 / TM-3 dan SRGI2013.
-- Pencarian bebas kode EPSG.
-
-Kode EPSG untuk DGN95/TM-3 dan SRGI2013 harus **diverifikasi di registry EPSG** sebelum dikodekan. Jangan mengandalkan ingatan atau dokumen ini.
+- `EPSG:3857` (Web Mercator) dan `EPSG:4326` (WGS84).
+- UTM WGS84 zona 46 sampai 54, utara dan selatan (misalnya `EPSG:32748`, `EPSG:32749`).
+- Pencarian bebas kode EPSG berbasis definisi PROJ.
+- *Catatan:* Dukungan DGN95 / TM-3 ditunda ke tahap lanjutan agar tahap 1 fokus pada akurasi alur WGS84 dan UTM.
 
 ## 7. Skema data awal
 
@@ -76,9 +74,9 @@ Kode EPSG untuk DGN95/TM-3 dan SRGI2013 harus **diverifikasi di registry EPSG** 
 |---|---|
 | `estate` | id, nama, CRS lokal default, zona UTM |
 | `divisi` | id, estate_id, nama |
-| `blok` | id, divisi_id, nama, tahun_tanam, geometri, luas_ha, sumber_crs, versi, diubah_oleh, diubah_pada |
+| `blok` | id, divisi_id, nama, tahun_tanam, geometri (`EPSG:4326`), luas_ha, sumber_crs, versi, diubah_oleh, diubah_pada |
 | `blok_riwayat` | salinan geometri lama setiap kali blok diubah (audit) |
-| `layer_raster` | id, blok_id atau estate_id, jenis (ortho, dsm), tanggal_terbang, crs_asli, path_cog, status, akurasi (relatif, RTK, GCP) |
+| `layer_raster` | id, blok_id atau estate_id, jenis (ortho, dsm), tanggal_terbang, crs_asli, path_file_asli, path_cog, status, akurasi (relatif, RTK, GCP) |
 | `import_log` | id, file asli, CRS terpilih, transformasi yang dipakai, pengguna, waktu |
 | `pengguna`, `peran_estate` | akun dan hak akses |
 
@@ -89,42 +87,35 @@ Objek kunci yang menghubungkan modul nantinya: blok, unit drone, misi, operator.
 1. Impor tanpa CRS yang jelas ditolak atau diminta konfirmasi. CRS tidak ditebak.
 2. Setiap hasil ukur menampilkan CRS dan metode yang dipakai.
 3. Setiap ortho diberi label akurasi: relatif, RTK, atau GCP.
-4. Fitur dinyatakan selesai setelah diuji dengan titik kontrol yang koordinatnya diketahui, di sedikitnya dua CRS berbeda.
+4. Fitur dinyatakan selesai setelah diuji menggunakan data kebun percontohan nyata di sedikitnya dua CRS berbeda (misalnya `EPSG:3857` dan UTM zona lokal).
 5. Perubahan data (bukan hanya kode) dicatat: siapa, kapan, dan nilai lama.
 
 ## 9. Urutan pengerjaan
 
 | Langkah | Hasil | Kriteria selesai |
 |---|---|---|
-| 1 | Peta dasar dan ganti CRS tampilan | Koordinat kursor sama dengan alat acuan di 3 CRS |
+| 1 | Peta dasar OSM dan ganti *Data Frame CRS* | Koordinat kursor dan bentuk poligon akurat di 3 CRS (`3857`, `4326`, UTM lokal) |
 | 2 | Skema data, akun, estate/divisi/blok | CRUD blok jalan, hak akses diuji |
-| 3 | Impor/ekspor vektor multi-CRS | Satu file klien dalam UTM masuk dan menumpuk tepat |
-| 4 | Impor ortho jadi, COG, tampil | Ortho satu kebun percontohan sejajar dengan blok |
-| 5 | Pengukuran dan luas geodesik | Luas blok dibandingkan dengan hitungan QGIS, selisih tercatat |
+| 3 | Impor/ekspor vektor multi-CRS | File blok kebun nyata dalam UTM masuk dan menumpuk tepat tanpa distorsi |
+| 4 | Unggah ortho via web, konversi COG, tampil | Ortho kebun nyata sejajar tepat dengan batas blok |
+| 5 | Pengukuran dan luas geodesik | Luas blok dibandingkan dengan hitungan QGIS/ArcMap, selisih tercatat |
 | 6 (1b) | Swipe tanggal dan perencanaan misi | Jalur zigzag dari satu blok bisa diekspor |
 
 ## 10. Format ortho yang diterima dan standar COG
 
 - GeoTIFF dengan CRS tertanam. Sumber bisa DJI Terra, Metashape, Pix4D, atau OpenDroneMap.
-- Pengguna mengonfirmasi CRS saat impor.
+- Diunggah melalui antarmuka web (Jalur A) dengan konfirmasi CRS saat impor.
 - **Standar Pipeline COG otomatis (wajib saat impor):**
-  - **Struktur Piramida (*Overviews*):** Dibangun otomatis (level 2, 4, 8, 16, dst.) dengan metode *resampling* `AVERAGE` agar tampilan *zoom-out* cepat dan ringan di koneksi internet lambat.
+  - **Struktur Piramida (*Overviews*):** Dibangun otomatis (level 2, 4, 8, 16, dst.) dengan metode *resampling* `AVERAGE` agar tampilan *zoom-out* cepat dan ringan di koneksi internet lapangan.
   - **Ukuran Ubin Internal (*Blocksize*):** `512 x 512` piksel.
   - **Kompresi:** `WEBP` atau `JPEG` (kualitas 85–90%, ruang warna `YCbCr`) untuk citra RGB agar ukuran file menyusut hingga 70–85% tanpa kehilangan ketajaman tajuk pohon. Untuk data DSM/DEM elevasi, gunakan kompresi *lossless* `DEFLATE` atau `LERC`.
 - Opsional: DSM/DEM dan laporan kualitas dari software pengolah.
 - Setiap ortho tertaut ke blok, misi (bila ada), dan tanggal terbang.
 
-## 11. Hal yang masih terbuka
+## 11. Gambaran tahap berikutnya (bukan bagian tahap 1)
 
-- Basemap apa yang dipakai dan apakah lisensinya mengizinkan pemakaian komersial.
-- Tempat hosting (server kantor atau sewa), terkait ukuran penyimpanan ortho.
-- Ketersediaan satu kebun percontohan dan data nyata untuk pengujian sejak langkah 1.
-- Bahasa server: Python atau Node.js.
-
-## 12. Gambaran tahap berikutnya (bukan bagian tahap 1)
-
-1. Pemrosesan lokal: foto mentah dibaca langsung dari folder di PC pemroses, diolah (Metashape atau OpenDroneMap), hasilnya masuk ke WebGIS.
-2. Pemicu pemrosesan lewat web dengan antrean tugas. PC pemroses yang menarik tugas dari server, bukan sebaliknya.
+1. Dukungan sistem koordinat lokal Indonesia (DGN95 / TM-3 dan SRGI2013) dengan parameter transformasi khusus klien.
+2. Pemrosesan foto mentah lokal: foto mentah dibaca langsung dari folder di PC server pemroses, diolah (Metashape atau OpenDroneMap), hasilnya otomatis masuk ke WebGIS.
 3. Analisis AI di atas ortho: hitung pohon, NDVI, pengukuran jalan dan parit, deteksi genangan dan titik panas.
 
-Tabel tugas (job) dan status hasil sebaiknya dirancang sejak awal agar tahap ini tidak membongkar skema.
+Tabel tugas (job) dan status hasil dirancang sejak awal agar tahap ini tidak membongkar skema.

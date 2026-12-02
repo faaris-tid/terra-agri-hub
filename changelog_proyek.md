@@ -10,4 +10,8 @@ Formatnya mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/),
 - Dokumen spesifikasi WebGIS tahap 1 (`docs/spesifikasi-webgis-tahap1.md`).
 - Catatan keputusan perancangan (`docs/keputusan.md`).
 - Aturan `.gitignore` untuk data geospasial dan foto drone.
-- Keputusan perancangan K9 (evaluasi RustGIS) dan standar kompresi piramida COG pada spesifikasi WebGIS tahap 1.
+- Keputusan perancangan K1–K9 yang dikunci (arsitektur Data Frame CRS, Python FastAPI, basemap OSM, PC server lokal, standar kompresi piramida COG, dan evaluasi RustGIS).
+- Dokumentasi awal proyek pada `README.md`.
+
+### Diubah
+- Penyesuaian ruang lingkup CRS Tahap 1 di `docs/spesifikasi-webgis-tahap1.md` dengan menunda DGN95 / TM-3 ke tahap lanjutan agar fokus pada WGS84 dan UTM.

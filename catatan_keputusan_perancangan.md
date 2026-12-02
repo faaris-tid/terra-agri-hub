@@ -4,51 +4,49 @@ Daftar keputusan perancangan Terra Agri Hub. Setiap keputusan dicatat dengan tan
 
 Status: **Terbuka**, **Diputuskan**, atau **Diganti**.
 
-## K1. CRS penyimpanan data
+## K1. CRS penyimpanan data dan perilaku tampilan
 
-- Status: **Terbuka**
-- Pertanyaan: dalam CRS apa geometri disimpan di basis data?
-- Opsi A (disarankan): satu CRS kanonik (misalnya EPSG:4326 atau tipe `geography`). CRS asli dan file asli dicatat di `import_log`. Luas dan panjang dihitung geodesik atau lewat UTM zona estate.
-- Opsi B: tiap geometri disimpan dengan SRID aslinya. Lebih setia pada sumber, tetapi pengelolaan lebih rumit dan rawan kekacauan.
-- Pertimbangan: kedisiplinan metadata CRS lebih penting daripada pilihan CRS-nya.
-- Keputusan: _belum_
+- Status: **Diputuskan**
+- Pertanyaan: dalam CRS apa geometri disimpan di basis data, dan bagaimana menjaga agar bentuk serta ukuran tidak terdistorsi seperti pada WebGIS konvensional?
+- Keputusan: **Simpan dalam satu CRS kanonik (`EPSG:4326`)** dengan mencatat CRS asli dan file mentah di `import_log`. Luas (`luas_ha`) dan panjang dihitung menggunakan metode geodesik atau UTM zona estate saat data masuk/diubah, sehingga nilainya terkunci dan tidak terdistorsi.
+- Konsekuensi:
+  - Antarmuka peta menerapkan konsep **Data Frame CRS** (seperti ArcMap): pengguna bebas mengganti proyeksi tampilan (Web Mercator, WGS84, atau UTM zona lokal) secara *on-the-fly* menggunakan OpenLayers + `proj4js`.
+  - Data baru dengan CRS berbeda otomatis ditransformasikan agar menumpuk presisi dengan layer yang sudah ada.
 
-## K2. Transformasi datum
+## K2. Transformasi datum dan ruang lingkup CRS awal
 
-- Status: **Terbuka**
-- Pertanyaan: apakah transformasi antar datum (DGN95, WGS84, SRGI2013) cukup memakai parameter standar PROJ, atau ada klien yang punya parameter sendiri yang harus diterima?
-- Pertimbangan: selisih antar datum bisa mencapai sekitar satu meter, cukup untuk menggeser batas blok terhadap data legal klien.
-- Keputusan: _belum_
+- Status: **Diputuskan**
+- Pertanyaan: apakah transformasi antar datum memakai parameter standar PROJ, dan sistem koordinat apa saja yang didukung pada tahap 1?
+- Keputusan: **Memakai parameter standar PROJ**, dan pada tahap 1 fokus pada **WGS84 (`EPSG:4326`), Web Mercator (`EPSG:3857`), serta UTM WGS84 Zona 46–54 (N/S)**.
+- Alasan: mengabaikan DGN95 / TM-3 di awal mempercepat pengujian fondasi dengan data kebun nyata yang berbasis UTM/WGS84. Dukungan TM-3 dan parameter transformasi khusus klien dijadwalkan pada tahap lanjutan.
 
 ## K3. Bahasa server
 
-- Status: **Terbuka**
-- Opsi: Python (FastAPI) atau Node.js.
-- Pertimbangan: Python lebih lengkap untuk pustaka GIS (GDAL, rasterio, rio-cogeo, geopandas) dan akan dibutuhkan untuk AI. Node.js memungkinkan satu bahasa di seluruh tumpukan.
-- Keputusan: _belum_
+- Status: **Diputuskan**
+- Keputusan: **Python (FastAPI)**.
+- Alasan: ekosistem paling matang untuk pemrosesan raster dan konversi COG otomatis (`GDAL`, `rasterio`, `rio-cogeo`), validasi vektor (`GeoPandas`, `Shapely`), serta siap untuk tahap analisis AI (PyTorch/YOLO/OpenCV) di mesin yang sama.
 
 ## K4. Basemap
 
-- Status: **Terbuka**
-- Pertanyaan: citra dan peta dasar apa yang dipakai, dan apakah lisensinya mengizinkan pemakaian komersial serta CRS selain Web Mercator?
-- Keputusan: _belum_
+- Status: **Diputuskan**
+- Keputusan: **OpenStreetMap (OSM)** sebagai peta dasar awal.
+- Alasan: gratis, aman untuk penggunaan komersial dengan atribusi standar, ringan untuk koneksi lapangan, dan dapat diproyeksikan ulang secara *on-the-fly* oleh OpenLayers mengikuti pilihan *Data Frame CRS*.
 
-## K5. Hosting
+## K5. Hosting dan infrastruktur server
 
-- Status: **Terbuka**
-- Pertanyaan: server kantor atau sewa? Ini memengaruhi kapasitas penyimpanan ortho dan bandwidth.
-- Keputusan: _belum_
+- Status: **Diputuskan**
+- Keputusan: **PC Server Lokal kantor** (selaras dengan K6).
+- Alasan: menekan biaya komputasi dan penyimpanan *cloud* untuk file *orthomosaic* berukuran besar.
+- Konsekuensi: server menyajikan file COG terkompresi via *HTTP Range Requests* agar akses dari luar kantor tetap ringan meski bergantung pada *bandwidth upload* kantor.
 
 ## K6. Pemrosesan AI dan foto di PC lokal
 
-- Status: **Diputuskan** (arah umum)
+- Status: **Diputuskan**
 - Alasan: biaya komputasi cloud dinilai terlalu mahal.
 - Konsekuensi:
-  - Foto mentah tidak diunggah ke web; PC pemroses membaca folder langsung.
-  - Tahap awal hanya menerima ortho yang sudah jadi.
-  - Pola otomatis nanti: PC pemroses menarik tugas dari server.
-  - Bandwidth dan satu titik kegagalan (satu PC) perlu dicatat sebagai risiko.
-- Catatan: slide 10 pada deck penjualan menyebut alur "unggah ke cloud". Redaksi perlu disesuaikan dengan arah ini.
+  - Foto mentah tidak diunggah ke web; PC pemroses membaca folder langsung pada tahap otomatisasi nanti.
+  - Tahap 1 menerima ortho yang sudah jadi melalui form unggah di web (Jalur A), lalu diproses menjadi COG di PC server lokal.
+  - Bandwidth dan satu titik kegagalan (satu PC) dicatat sebagai risiko yang perlu dimitigasi dengan jadwal *backup* rutin.
 
 ## K7. Pendekatan bertahap
 
@@ -69,7 +67,7 @@ Status: **Terbuka**, **Diputuskan**, atau **Diganti**.
 - Keputusan: **Tetap membangun sendiri** (OpenLayers + PostGIS + COG), namun menjadikan RustGIS sebagai alat uji pembanding internal.
 - Alasan:
   - RustGIS adalah aplikasi desktop/browser lokal (*client-side*), bukan platform multi-pengguna berbasis server dengan manajemen hak akses per estate, riwayat audit (`blok_riwayat`), dan integrasi antar-klaster.
-  - RustGIS masih sangat baru (v0.1.0 rilis Okt 2026) dan ditulis dalam bahasa Rust, berbeda dengan tumpukan tim (JS/Python).
+  - RustGIS masih sangat baru dan ditulis dalam bahasa Rust, berbeda dengan tumpukan tim (TypeScript/Python).
 - Konsekuensi:
   - Konsep pengalaman pengguna (UX) RustGIS yang memuat *orthomosaic* besar secara instan via internet diadopsi penuh menggunakan standar **Cloud Optimized GeoTIFF (COG)** terkompresi yang dibaca langsung oleh OpenLayers lewat *HTTP Range Requests*.
   - RustGIS dipakai oleh tim pengembang untuk memvalidasi akurasi luas dan perilaku proyeksi pada Langkah 1 hingga 5.
