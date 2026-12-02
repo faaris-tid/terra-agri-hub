@@ -15,7 +15,11 @@ import WebGLTileLayer from "ol/layer/WebGLTile";
 import GeoTIFFSource from "ol/source/GeoTIFF";
 import { Style, Fill, Stroke } from "ol/style";
 
-// --- BAGIAN 1: KONEKSI API BACKEND (FASTAPI) ---
+import { api, getToken, setToken } from "./services/api";
+import type { EstateItem, UserProfile } from "./types/agri";
+import { createHierarchyVectorLayer, syncEstatesToMap } from "./map/hierarchyLayer";
+
+// --- BAGIAN 1: KONEKSI API GEOPROCESSING (G1 - G5) ---
 const API_URL = "http://127.0.0.1:8000/api/geo";
 const FILE_ORIGIN = "http://127.0.0.1:8000";
 
@@ -107,12 +111,15 @@ for (let z = 46; z <= 54; z++) {
 }
 register(proj4);
 
+const { layer: hierarchyLayer, source: hierarchySource } = createHierarchyVectorLayer();
+
 const map = new Map({
   target: "map",
   layers: [
     new TileLayer({
       source: new OSM(),
     }),
+    hierarchyLayer,
   ],
   view: new View({
     projection: "EPSG:3857",
@@ -151,6 +158,9 @@ function gantiCRS(kodeRaw: string) {
     })
   );
 
+  if ([...crsSelect.options].some((o) => o.value === kode)) {
+    crsSelect.value = kode;
+  }
   activeCrsLabel.textContent = `CRS Aktif: ${kode}`;
   statusMsg.textContent = "";
 }
@@ -168,9 +178,16 @@ map.on("pointermove", (evt) => {
   }
 });
 
-// Klik poligon di peta untuk menghitung luas geodesik (G4)
+// Klik poligon di peta untuk menghitung luas geodesik (G4) atau info Blok
 map.on("singleclick", async (evt) => {
   map.forEachFeatureAtPixel(evt.pixel, async (feature) => {
+    const level = feature.get("level");
+    const label = feature.get("label");
+    if (level) {
+      statusMsg.textContent = `Terpilih (${level.toUpperCase()}): ${label}`;
+      return true;
+    }
+
     const geom = feature.getGeometry();
     if (!geom) return;
 
@@ -191,7 +208,259 @@ map.on("singleclick", async (evt) => {
   });
 });
 
-// --- BAGIAN 3: PANEL DRAWER GEOPROCESSING (G1 - G5) ---
+// --- BAGIAN 3: AUTENTIKASI & HIERARKI KEBUN (ESTATE -> DIVISI -> BLOK) ---
+let currentUser: UserProfile | null = null;
+let estatesData: EstateItem[] = [];
+let selectedEstateId: number | undefined = undefined;
+let isRegisterMode = false;
+
+const activeEstateLabel = document.getElementById("active-estate-label")!;
+const activeUserLabel = document.getElementById("active-user-label")!;
+const authActionBtn = document.getElementById("auth-action-btn") as HTMLButtonElement;
+const openAddModalBtn = document.getElementById("open-add-modal-btn") as HTMLButtonElement;
+const estateSelect = document.getElementById("estate-select") as HTMLSelectElement;
+const hierarchyTree = document.getElementById("hierarchy-tree")!;
+
+const authModal = document.getElementById("auth-modal")!;
+const closeAuthModal = document.getElementById("close-auth-modal")!;
+const authModalTitle = document.getElementById("auth-modal-title")!;
+const registerFields = document.getElementById("register-fields")!;
+const authFullname = document.getElementById("auth-fullname") as HTMLInputElement;
+const authRole = document.getElementById("auth-role") as HTMLSelectElement;
+const authUsername = document.getElementById("auth-username") as HTMLInputElement;
+const authPassword = document.getElementById("auth-password") as HTMLInputElement;
+const authError = document.getElementById("auth-error")!;
+const authSubmitBtn = document.getElementById("auth-submit-btn") as HTMLButtonElement;
+const toggleAuthMode = document.getElementById("toggle-auth-mode")!;
+
+function renderHierarchyTree(est?: EstateItem) {
+  if (!est) {
+    hierarchyTree.innerHTML = `<div style="color:#64748b; font-style:italic;">Belum ada estate dipilih.</div>`;
+    return;
+  }
+  activeEstateLabel.textContent = est.nama_estate;
+
+  if (est.divisi_list.length === 0) {
+    hierarchyTree.innerHTML = `<div style="color:#94a3b8;">Belum ada Divisi. Klik <b>+ Data</b> untuk menambah.</div>`;
+    return;
+  }
+
+  hierarchyTree.innerHTML = est.divisi_list
+    .map(
+      (d) => `
+      <div style="margin-bottom:6px;">
+        <div style="font-weight:bold; color:#38bdf8;">▸ ${d.kode_divisi} — ${d.nama_divisi}</div>
+        <div style="padding-left:12px;">
+          ${
+            d.blok_list.length === 0
+              ? `<span style="color:#64748b; font-size:11px;">(Belum ada blok)</span>`
+              : d.blok_list
+                  .map(
+                    (b) =>
+                      `<div style="font-size:11px; color:#e2e8f0;">• Blok <b>${b.kode_blok}</b> ${
+                        b.luas_ha ? `(${b.luas_ha} ha)` : ""
+                      }</div>`
+                  )
+                  .join("")
+          }
+        </div>
+      </div>`
+    )
+    .join("");
+}
+
+function pilihEstate(estateId: number) {
+  selectedEstateId = estateId;
+  const est = estatesData.find((e) => e.id === estateId);
+  if (!est) return;
+
+  // Otomatis pindah Data Frame CRS ke zona UTM bawaan Estate
+  gantiCRS(`EPSG:${est.default_utm_epsg}`);
+  renderHierarchyTree(est);
+  syncEstatesToMap(map, hierarchySource, estatesData, est.id);
+}
+
+async function muatDataKebun() {
+  try {
+    estatesData = await api.getEstates();
+    if (estatesData.length === 0) {
+      estateSelect.innerHTML = `<option value="">-- Belum ada Estate --</option>`;
+      activeEstateLabel.textContent = "Belum ada Estate";
+      renderHierarchyTree(undefined);
+      return;
+    }
+
+    estateSelect.innerHTML = estatesData
+      .map((e) => `<option value="${e.id}">${e.kode_estate} — ${e.nama_estate}</option>`)
+      .join("");
+
+    const targetId = selectedEstateId && estatesData.some((e) => e.id === selectedEstateId)
+      ? selectedEstateId
+      : estatesData[0].id;
+
+    estateSelect.value = String(targetId);
+    pilihEstate(targetId);
+  } catch (err) {
+    statusMsg.textContent = `Gagal memuat estate: ${(err as Error).message}`;
+  }
+}
+
+function updateUIUser(user: UserProfile | null) {
+  currentUser = user;
+  if (user) {
+    activeUserLabel.textContent = `${user.role.toUpperCase()}: ${user.full_name}`;
+    authActionBtn.textContent = "Keluar";
+    authActionBtn.style.background = "#dc2626";
+    openAddModalBtn.style.display = "inline-block";
+    muatDataKebun();
+  } else {
+    activeEstateLabel.textContent = "Belum Login";
+    activeUserLabel.textContent = "Silakan masuk akun";
+    authActionBtn.textContent = "Masuk Akun";
+    authActionBtn.style.background = "#2563eb";
+    openAddModalBtn.style.display = "none";
+    estateSelect.innerHTML = `<option value="">-- Login untuk memuat Estate --</option>`;
+    hierarchyTree.innerHTML = "";
+    hierarchySource.clear();
+  }
+}
+
+estateSelect.addEventListener("change", () => {
+  const id = Number(estateSelect.value);
+  if (id) pilihEstate(id);
+});
+
+authActionBtn.addEventListener("click", () => {
+  if (currentUser) {
+    setToken(null);
+    updateUIUser(null);
+  } else {
+    authError.textContent = "";
+    authModal.style.display = "flex";
+  }
+});
+
+closeAuthModal.addEventListener("click", () => (authModal.style.display = "none"));
+
+toggleAuthMode.addEventListener("click", (e) => {
+  e.preventDefault();
+  isRegisterMode = !isRegisterMode;
+  authModalTitle.textContent = isRegisterMode ? "Daftar Akun Baru" : "Masuk Terra Agri Hub";
+  registerFields.style.display = isRegisterMode ? "block" : "none";
+  authSubmitBtn.textContent = isRegisterMode ? "Daftar & Masuk" : "Masuk";
+  toggleAuthMode.textContent = isRegisterMode
+    ? "Sudah punya akun? Masuk di sini"
+    : "Belum punya akun? Daftar baru";
+});
+
+authSubmitBtn.addEventListener("click", async () => {
+  authError.textContent = "";
+  try {
+    if (isRegisterMode) {
+      await api.register({
+        username: authUsername.value.trim(),
+        full_name: authFullname.value.trim(),
+        password: authPassword.value,
+        role: authRole.value,
+      });
+    }
+    const user = await api.login(authUsername.value.trim(), authPassword.value);
+    authModal.style.display = "none";
+    updateUIUser(user);
+  } catch (err) {
+    authError.textContent = (err as Error).message;
+  }
+});
+
+// Modal Tambah Hierarki (Estate / Divisi / Blok)
+const hierarchyModal = document.getElementById("hierarchy-modal")!;
+const closeHierarchyModal = document.getElementById("close-hierarchy-modal")!;
+const hierLevelSelect = document.getElementById("hier-level-select") as HTMLSelectElement;
+const formEstate = document.getElementById("form-estate")!;
+const formDivisi = document.getElementById("form-divisi")!;
+const formBlok = document.getElementById("form-blok")!;
+const blokDivisiSelect = document.getElementById("blok-divisi-select") as HTMLSelectElement;
+const hierGeojson = document.getElementById("hier-geojson") as HTMLTextAreaElement;
+const hierError = document.getElementById("hier-error")!;
+const hierSubmitBtn = document.getElementById("hier-submit-btn") as HTMLButtonElement;
+
+openAddModalBtn.addEventListener("click", () => {
+  hierError.textContent = "";
+  hierGeojson.value = "";
+  const est = estatesData.find((e) => e.id === selectedEstateId);
+  blokDivisiSelect.innerHTML = est
+    ? est.divisi_list.map((d) => `<option value="${d.id}">${d.kode_divisi} — ${d.nama_divisi}</option>`).join("")
+    : "";
+  hierarchyModal.style.display = "flex";
+});
+
+closeHierarchyModal.addEventListener("click", () => (hierarchyModal.style.display = "none"));
+
+hierLevelSelect.addEventListener("change", () => {
+  const lvl = hierLevelSelect.value;
+  formEstate.style.display = lvl === "estate" ? "block" : "none";
+  formDivisi.style.display = lvl === "divisi" ? "block" : "none";
+  formBlok.style.display = lvl === "blok" ? "block" : "none";
+});
+
+hierSubmitBtn.addEventListener("click", async () => {
+  hierError.textContent = "";
+  const lvl = hierLevelSelect.value;
+  const geojson = hierGeojson.value.trim() || undefined;
+
+  try {
+    if (lvl === "estate") {
+      const created = await api.createEstate({
+        kode_estate: (document.getElementById("est-kode") as HTMLInputElement).value.trim(),
+        nama_estate: (document.getElementById("est-nama") as HTMLInputElement).value.trim(),
+        default_utm_epsg: Number((document.getElementById("est-utm") as HTMLSelectElement).value),
+        geojson,
+      });
+      selectedEstateId = created.id;
+    } else if (lvl === "divisi") {
+      if (!selectedEstateId) throw new Error("Pilih Estate terlebih dahulu.");
+      await api.createDivisi({
+        estate_id: selectedEstateId,
+        kode_divisi: (document.getElementById("div-kode") as HTMLInputElement).value.trim(),
+        nama_divisi: (document.getElementById("div-nama") as HTMLInputElement).value.trim(),
+        geojson,
+      });
+    } else if (lvl === "blok") {
+      const divId = Number(blokDivisiSelect.value);
+      if (!divId) throw new Error("Buat Divisi terlebih dahulu sebelum menambah Blok.");
+      const ttVal = (document.getElementById("blok-tt") as HTMLInputElement).value;
+      const luasVal = (document.getElementById("blok-luas") as HTMLInputElement).value;
+      const pokokVal = (document.getElementById("blok-pokok") as HTMLInputElement).value;
+
+      await api.createBlok({
+        divisi_id: divId,
+        kode_blok: (document.getElementById("blok-kode") as HTMLInputElement).value.trim(),
+        tahun_tanam: ttVal ? Number(ttVal) : undefined,
+        luas_ha: luasVal ? Number(luasVal) : undefined,
+        jumlah_pokok: pokokVal ? Number(pokokVal) : undefined,
+        geojson,
+      });
+    }
+
+    hierarchyModal.style.display = "none";
+    await muatDataKebun();
+  } catch (err) {
+    hierError.textContent = (err as Error).message;
+  }
+});
+
+// Cek sesi login otomatis saat halaman dimuat
+if (getToken()) {
+  api
+    .getMe()
+    .then((user) => updateUIUser(user))
+    .catch(() => {
+      setToken(null);
+      updateUIUser(null);
+    });
+}
+
+// --- BAGIAN 4: PANEL DRAWER GEOPROCESSING (G1 - G5) ---
 const navWebgis = document.getElementById("nav-webgis")!;
 const navGeoprocess = document.getElementById("nav-geoprocess")!;
 const gpDrawer = document.getElementById("geoprocess-drawer")!;
