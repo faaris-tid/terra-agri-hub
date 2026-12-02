@@ -134,3 +134,30 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
+
+# Data geospasial dan foto drone (jangan masuk repositori)
+*.tif
+*.tiff
+*.shp
+*.dbf
+*.shx
+*.prj
+*.gpkg
+*.kml
+*.kmz
+*.jpg
+*.jpeg
+*.dng
+data/
+uploads/
+storage/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Contoh data fiktif boleh masuk
+!sample-data/
+!sample-data/**
