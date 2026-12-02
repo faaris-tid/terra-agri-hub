@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Terra Agri Hub — WebGIS</title>
+  </head>
+  <body>
+    <div class="app-layout">
+      <!-- Sidebar Navigasi Utama -->
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-logo"></div>
+          <div class="brand-title">Terra Agri<br />Hub</div>
+        </div>
+
+        <nav class="nav-menu">
+          <a href="#" class="nav-item disabled" title="Tahap Lanjutan">Dashboard</a>
+
+          <div class="nav-group">
+            <a href="#" class="nav-item active">Geospasial</a>
+            <div class="sub-menu">
+              <a href="#" class="sub-item active">WebGIS</a>
+              <a href="#" class="sub-item disabled" title="Tahap Lanjutan">Geoprocess</a>
+            </div>
+          </div>
+
+          <a href="#" class="nav-item disabled" title="Tahap Lanjutan">Operation</a>
+          <a href="#" class="nav-item disabled" title="Tahap Lanjutan">Maintenance</a>
+          <a href="#" class="nav-item disabled" title="Tahap Lanjutan">Report</a>
+          <a href="#" class="nav-item disabled" title="Tahap Lanjutan">Pengaturan</a>
+        </nav>
+
+        <!-- Info Estate & Pengguna Aktif -->
+        <div class="user-footer">
+          <div class="estate-name">Estate Sungai Hijau</div>
+          <div class="user-role">Manajer: Pak Budi</div>
+        </div>
+      </aside>
+
+      <!-- Area Kanvas Utama (WebGIS) -->
+      <main class="workspace">
+        <div class="map-frame">
+          <div id="map" class="map"></div>
+
+          <!-- Panel Kontrol Data Frame CRS (ala ArcMap) -->
+          <div class="control-panel">
+            <div class="panel-header">
+              <strong>Data Frame CRS</strong>
+              <span class="badge">Tahap 1</span>
+            </div>
+
+            <label for="crs-select">Sistem Koordinat Tampilan:</label>
+            <select id="crs-select">
+              <option value="EPSG:3857" selected>EPSG:3857 — Web Mercator</option>
+              <option value="EPSG:4326">EPSG:4326 — WGS 84 (Geografis)</option>
+              <optgroup label="UTM WGS84 — Zona Indonesia (Selatan)">
+                <option value="EPSG:32746">EPSG:32746 — UTM Zona 46S</option>
+                <option value="EPSG:32747">EPSG:32747 — UTM Zona 47S</option>
+                <option value="EPSG:32748">EPSG:32748 — UTM Zona 48S</option>
+                <option value="EPSG:32749">EPSG:32749 — UTM Zona 49S</option>
+                <option value="EPSG:32750">EPSG:32750 — UTM Zona 50S</option>
+                <option value="EPSG:32751">EPSG:32751 — UTM Zona 51S</option>
+                <option value="EPSG:32752">EPSG:32752 — UTM Zona 52S</option>
+                <option value="EPSG:32753">EPSG:32753 — UTM Zona 53S</option>
+                <option value="EPSG:32754">EPSG:32754 — UTM Zona 54S</option>
+              </optgroup>
+              <optgroup label="UTM WGS84 — Zona Indonesia (Utara)">
+                <option value="EPSG:32646">EPSG:32646 — UTM Zona 46N</option>
+                <option value="EPSG:32647">EPSG:32647 — UTM Zona 47N</option>
+                <option value="EPSG:32648">EPSG:32648 — UTM Zona 48N</option>
+                <option value="EPSG:32649">EPSG:32649 — UTM Zona 49N</option>
+                <option value="EPSG:32650">EPSG:32650 — UTM Zona 50N</option>
+                <option value="EPSG:32651">EPSG:32651 — UTM Zona 51N</option>
+                <option value="EPSG:32652">EPSG:32652 — UTM Zona 52N</option>
+                <option value="EPSG:32653">EPSG:32653 — UTM Zona 53N</option>
+                <option value="EPSG:32654">EPSG:32654 — UTM Zona 54N</option>
+              </optgroup>
+            </select>
+
+            <div class="custom-epsg">
+              <input type="text" id="custom-epsg-input" placeholder="Kode EPSG lain (mis. 32748)" />
+              <button id="apply-epsg-btn">Terapkan</button>
+            </div>
+            <div id="status-msg" class="status-msg"></div>
+          </div>
+
+          <!-- Bar Status Koordinat Kursor -->
+          <div class="status-bar">
+            <span id="active-crs-label">CRS Aktif: EPSG:3857</span>
+            <span id="mouse-coords">Koordinat: -</span>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

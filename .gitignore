@@ -161,3 +161,8 @@ venv/
 # Contoh data fiktif boleh masuk
 !sample-data/
 !sample-data/**
+
+# Node / Frontend
+node_modules/
+dist/
+.vite/

@@ -1,0 +1,238 @@
+@import "ol/ol.css";
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.app-layout {
+  display: flex;
+  width: 100%;
+  height: 100%;
+}
+
+/* Sidebar Navy sesuai Mockup */
+.sidebar {
+  width: 230px;
+  min-width: 230px;
+  background-color: #072768;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 14px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 32px;
+  padding: 0 6px;
+}
+
+.brand-logo {
+  width: 28px;
+  height: 32px;
+  background-color: #f59e0b;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+
+.brand-title {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.2px;
+}
+
+.nav-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.nav-item {
+  display: block;
+  padding: 10px 14px;
+  color: #cbd5e1;
+  text-decoration: none;
+  font-size: 14px;
+  border-radius: 8px;
+  transition: background 0.15s;
+}
+
+.nav-item:hover:not(.disabled) {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.nav-item.active {
+  background-color: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.nav-item.disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.sub-menu {
+  display: flex;
+  flex-direction: column;
+  padding-left: 22px;
+  margin-top: 4px;
+  gap: 4px;
+}
+
+.sub-item {
+  display: block;
+  padding: 6px 12px;
+  color: #cbd5e1;
+  text-decoration: none;
+  font-size: 13.5px;
+  border-radius: 6px;
+}
+
+.sub-item.active {
+  color: #ffffff;
+  font-weight: 600;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.sub-item.disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.user-footer {
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  font-size: 12px;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+
+.estate-name {
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+/* Kanvas Utama */
+.workspace {
+  flex: 1;
+  background-color: #f1f5f9;
+  padding: 14px;
+  display: flex;
+}
+
+.map-frame {
+  position: relative;
+  flex: 1;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  overflow: hidden;
+  background-color: #1652b8;
+}
+
+.map {
+  width: 100%;
+  height: 100%;
+}
+
+/* Panel Kontrol CRS di dalam Peta */
+.control-panel {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 300px;
+  background: rgba(255, 255, 255, 0.96);
+  border-radius: 8px;
+  padding: 14px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  z-index: 1000;
+  font-size: 13px;
+  color: #1f2937;
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.badge {
+  background: #dbeafe;
+  color: #1e40af;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+select, input {
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font-size: 13px;
+  background: #fff;
+}
+
+.custom-epsg {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+button {
+  padding: 7px 12px;
+  background: #1d4ed8;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #1e40af;
+}
+
+.status-msg {
+  margin-top: 6px;
+  font-size: 11px;
+}
+
+.status-bar {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #f8fafc;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  display: flex;
+  gap: 16px;
+  z-index: 1000;
+}
