@@ -4,6 +4,158 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Terra Agri Hub — WebGIS</title>
+    <style>
+      /* Penyesuaian khusus agar hierarki & modal selaras dengan style.css bawaan */
+      .hierarchy-box {
+        padding: 12px 14px;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        font-size: 12px;
+        overflow-y: auto;
+        max-height: 250px;
+        margin-top: auto;
+      }
+      .hierarchy-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      .hierarchy-header span {
+        color: #94a3b8;
+        font-weight: 600;
+        text-transform: uppercase;
+        font-size: 10px;
+        letter-spacing: 0.6px;
+      }
+      .btn-add-hier {
+        background: #16a34a;
+        color: #fff;
+        border: none;
+        border-radius: 4px;
+        padding: 3px 8px;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn-add-hier:hover {
+        background: #15803d;
+      }
+      .estate-dropdown {
+        width: 100%;
+        padding: 6px 8px;
+        border-radius: 6px;
+        background: rgba(15, 23, 42, 0.7);
+        color: #f8fafc;
+        border: 1px solid rgba(148, 163, 184, 0.3);
+        margin-bottom: 8px;
+        font-size: 12px;
+        outline: none;
+      }
+      .hierarchy-tree {
+        color: #cbd5e1;
+        line-height: 1.5;
+      }
+      .btn-auth-sidebar {
+        margin-top: 10px;
+        width: 100%;
+        padding: 7px 10px;
+        border-radius: 6px;
+        border: none;
+        background: #2563eb;
+        color: #fff;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.15s;
+      }
+      .btn-auth-sidebar:hover {
+        opacity: 0.92;
+      }
+      .modal-backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.6);
+        backdrop-filter: blur(2px);
+        z-index: 100;
+        align-items: center;
+        justify-content: center;
+      }
+      .modal-card {
+        background: #ffffff;
+        color: #1e293b;
+        padding: 20px 22px;
+        border-radius: 10px;
+        width: 370px;
+        max-width: 92vw;
+        box-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.3);
+        font-family: inherit;
+      }
+      .modal-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 14px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #e2e8f0;
+      }
+      .modal-close {
+        border: none;
+        background: transparent;
+        color: #64748b;
+        font-size: 16px;
+        cursor: pointer;
+        padding: 2px 6px;
+      }
+      .modal-input,
+      .modal-select,
+      .modal-textarea {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 8px 10px;
+        margin-bottom: 10px;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        font-size: 13px;
+        color: #0f172a;
+        background: #f8fafc;
+      }
+      .modal-input:focus,
+      .modal-select:focus,
+      .modal-textarea:focus {
+        outline: none;
+        border-color: #2563eb;
+        background: #fff;
+      }
+      .modal-row-3 {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 8px;
+      }
+      .btn-modal-primary {
+        width: 100%;
+        padding: 9px;
+        border: none;
+        border-radius: 6px;
+        background: #2563eb;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn-modal-success {
+        width: 100%;
+        padding: 9px;
+        border: none;
+        border-radius: 6px;
+        background: #16a34a;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+    </style>
   </head>
   <body>
     <div class="app-layout">
@@ -31,10 +183,23 @@
           <a href="#" class="nav-item disabled" title="Tahap Lanjutan">Pengaturan</a>
         </nav>
 
+        <!-- Panel Hierarki Kebun (Estate -> Divisi -> Blok) -->
+        <div id="hierarchy-sidebar-box" class="hierarchy-box">
+          <div class="hierarchy-header">
+            <span>Hierarki Kebun</span>
+            <button id="open-add-modal-btn" class="btn-add-hier" style="display: none;">+ Data</button>
+          </div>
+          <select id="estate-select" class="estate-dropdown">
+            <option value="">-- Login untuk memuat Estate --</option>
+          </select>
+          <div id="hierarchy-tree" class="hierarchy-tree"></div>
+        </div>
+
         <!-- Info Estate & Pengguna Aktif -->
         <div class="user-footer">
-          <div class="estate-name">Estate Sungai Hijau</div>
-          <div class="user-role">Manajer: Pak Budi</div>
+          <div id="active-estate-label" class="estate-name">Belum Login</div>
+          <div id="active-user-label" class="user-role">Silakan masuk akun</div>
+          <button id="auth-action-btn" class="btn-auth-sidebar">Masuk Akun</button>
         </div>
       </aside>
 
@@ -79,7 +244,7 @@
                 </select>
               </div>
 
-              <button id="gp-run-btn" style="width: 100%; margin-bottom: 10px;">Proses & Tampilkan ke Peta</button>
+              <button id="gp-run-btn" style="width: 100%; margin-bottom: 10px;">Proses &amp; Tampilkan ke Peta</button>
             </div>
 
             <!-- Ekspor Vektor (G5) -->
@@ -106,7 +271,7 @@
           <div class="control-panel">
             <div class="panel-header">
               <strong>Data Frame CRS</strong>
-              <span class="badge">Tahap 1</span>
+              <span class="badge">Tahap 3</span>
             </div>
 
             <label for="crs-select">Sistem Koordinat Tampilan:</label>
@@ -151,6 +316,81 @@
           </div>
         </div>
       </main>
+    </div>
+
+    <!-- Modal Login / Registrasi -->
+    <div id="auth-modal" class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-top">
+          <strong id="auth-modal-title" style="font-size: 16px;">Masuk Terra Agri Hub</strong>
+          <button id="close-auth-modal" class="modal-close">✕</button>
+        </div>
+        <div id="register-fields" style="display: none;">
+          <input id="auth-fullname" class="modal-input" type="text" placeholder="Nama Lengkap (mis. Pak Budi)" />
+          <select id="auth-role" class="modal-select">
+            <option value="manager">Manager</option>
+            <option value="surveyor">Surveyor / GIS</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+        <input id="auth-username" class="modal-input" type="text" placeholder="Username" />
+        <input id="auth-password" class="modal-input" type="password" placeholder="Kata Sandi" />
+        <div id="auth-error" style="color: #dc2626; font-size: 12px; margin-bottom: 8px;"></div>
+        <button id="auth-submit-btn" class="btn-modal-primary">Masuk</button>
+        <div style="margin-top: 12px; text-align: center; font-size: 12px;">
+          <a href="#" id="toggle-auth-mode" style="color: #2563eb; text-decoration: none;">Belum punya akun? Daftar baru</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Tambah Hierarki (Estate / Divisi / Blok) -->
+    <div id="hierarchy-modal" class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-top">
+          <strong style="font-size: 15px;">Tambah Data Hierarki Kebun</strong>
+          <button id="close-hierarchy-modal" class="modal-close">✕</button>
+        </div>
+        <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px;">Level Data:</label>
+        <select id="hier-level-select" class="modal-select">
+          <option value="estate">1. Estate Baru</option>
+          <option value="divisi">2. Divisi Baru (di Estate Terpilih)</option>
+          <option value="blok">3. Blok Baru</option>
+        </select>
+
+        <!-- Form Estate -->
+        <div id="form-estate">
+          <input id="est-kode" class="modal-input" type="text" placeholder="Kode Estate (mis. EST-SH)" />
+          <input id="est-nama" class="modal-input" type="text" placeholder="Nama Estate (mis. Estate Sungai Hijau)" />
+          <select id="est-utm" class="modal-select">
+            <option value="32748">UTM Zona 48S (EPSG:32748)</option>
+            <option value="32747">UTM Zona 47S (EPSG:32747)</option>
+            <option value="32749">UTM Zona 49S (EPSG:32749)</option>
+            <option value="32750">UTM Zona 50S (EPSG:32750)</option>
+          </select>
+        </div>
+
+        <!-- Form Divisi -->
+        <div id="form-divisi" style="display: none;">
+          <input id="div-kode" class="modal-input" type="text" placeholder="Kode Divisi (mis. DIV-01)" />
+          <input id="div-nama" class="modal-input" type="text" placeholder="Nama Divisi (mis. Divisi I)" />
+        </div>
+
+        <!-- Form Blok -->
+        <div id="form-blok" style="display: none;">
+          <select id="blok-divisi-select" class="modal-select"></select>
+          <input id="blok-kode" class="modal-input" type="text" placeholder="Kode Blok (mis. A-01)" />
+          <div class="modal-row-3">
+            <input id="blok-tt" class="modal-input" type="number" placeholder="Thn Tanam" />
+            <input id="blok-luas" class="modal-input" type="number" step="0.01" placeholder="Luas (ha)" />
+            <input id="blok-pokok" class="modal-input" type="number" placeholder="Jml Pokok" />
+          </div>
+        </div>
+
+        <label style="display: block; font-size: 11px; color: #475569; margin-bottom: 4px;">Geometri Poligon GeoJSON (opsional, EPSG:4326):</label>
+        <textarea id="hier-geojson" class="modal-textarea" rows="3" placeholder='{"type":"Polygon","coordinates":[[[117.5,-1.5],[117.51,-1.5],[117.51,-1.51],[117.5,-1.51],[117.5,-1.5]]]}'></textarea>
+        <div id="hier-error" style="color: #dc2626; font-size: 12px; margin-bottom: 8px;"></div>
+        <button id="hier-submit-btn" class="btn-modal-success">Simpan ke Database</button>
+      </div>
     </div>
 
     <script type="module" src="/src/main.ts"></script>
