@@ -166,3 +166,9 @@ venv/
 node_modules/
 dist/
 .vite/
+
+# Python / Backend
+venv/
+__pycache__/
+*.pyc
+.env
