@@ -10,9 +10,14 @@ import VectorSource from 'ol/source/Vector';
 import GeoTIFF from 'ol/source/GeoTIFF';
 import GeoJSON from 'ol/format/GeoJSON';
 import Draw from 'ol/interaction/Draw';
+import Modify from 'ol/interaction/Modify';
+import Select from 'ol/interaction/Select';
 import Snap from 'ol/interaction/Snap';
+import DragBox from 'ol/interaction/DragBox';
+import { click } from 'ol/events/condition';
+import { altKeyOnly } from 'ol/events/condition';
+import MultiPolygon from 'ol/geom/MultiPolygon';
 import { getArea, getLength } from 'ol/sphere';
-import type Geometry from 'ol/geom/Geometry';
 import { Fill, Stroke, Circle as CircleStyle, Style, Text } from 'ol/style';
 import { transformExtent } from 'ol/proj';
 import { ScaleLine, defaults as defaultControls } from 'ol/control';
@@ -81,9 +86,12 @@ export const MapCanvas: React.FC = () => {
   const basemapVisible = useGisStore((s) => s.basemapVisible);
   const activeTool = useGisStore((s) => s.activeTool);
   const snapping = useGisStore((s) => s.snapping);
+  const editor = useGisStore((s) => s.editor);
   const measure = useGisStore((s) => s.measure);
 
   const setActiveTool = useGisStore((s) => s.setActiveTool);
+  const setSelection = useGisStore((s) => s.setSelection);
+  const updateLayerGeojson = useGisStore((s) => s.updateLayerGeojson);
   const setRasterExtent = useGisStore((s) => s.setRasterExtent);
   const importFiles = useGisStore((s) => s.importFiles);
   const measureGeometry = useGisStore((s) => s.measureGeometry);
@@ -112,10 +120,11 @@ export const MapCanvas: React.FC = () => {
     const format = new GeoJSON();
     const activeProj = map.getView().getProjection();
     const activeCode = activeProj.getCode();
-    const olGeom: Geometry = format.readGeometry(geom4326, {
-      dataProjection: 'EPSG:4326',
-      featureProjection: activeProj,
-    });
+    const olGeom = format.readGeometry(geom4326, {
+          dataProjection: 'EPSG:4326',
+          featureProjection: activeProj,
+        });
+        if (!olGeom) return;
 
     // Jika Data Frame menggunakan proyeksi meter (mis. UTM EPSG:32648 / 3857), hitung planar langsung pada CRS Data Frame;
     // jika EPSG:4326 (derajat), gunakan geodesik pada proyeksi EPSG:4326.
@@ -263,11 +272,11 @@ export const MapCanvas: React.FC = () => {
     // Reproyeksikan ulang sketsa pengukuran & hitung ulang pada CRS Data Frame yang baru
     if (lastSketchedGeom4326) {
       measureSourceRef.current.clear();
-      const feat = format.readFeature(
+      const feats = format.readFeature(
         { type: 'Feature', geometry: lastSketchedGeom4326, properties: {} },
         { dataProjection: 'EPSG:4326', featureProjection: newProjCode },
       );
-      measureSourceRef.current.addFeature(feat);
+      measureSourceRef.current.addFeatures(Array.isArray(feats) ? feats : [feats]);
       recomputeInActiveDataFrame(lastSketchedGeom4326);
     }
   }, [crsRevision, dataFrame.crs]);
@@ -352,13 +361,23 @@ export const MapCanvas: React.FC = () => {
           });
         }
       } else {
-        olLyr.setZIndex(zIndex);
-        olLyr.setVisible(lyr.visible);
-        olLyr.setOpacity(lyr.opacity);
-        if (lyr.kind === 'vector-import' && olLyr instanceof VectorLayer) {
-          olLyr.setStyle(buildVectorStyle(lyr));
-        }
-      }
+              olLyr.setZIndex(zIndex);
+              olLyr.setVisible(lyr.visible);
+              olLyr.setOpacity(lyr.opacity);
+              if (lyr.kind === 'vector-import' && olLyr instanceof VectorLayer) {
+                olLyr.setStyle(buildVectorStyle(lyr));
+                const src = olLyr.getSource();
+                if (src && src.getFeatures().length !== lyr.geojson.features.length) {
+                  src.clear();
+                  src.addFeatures(
+                    format.readFeatures(lyr.geojson, {
+                      dataProjection: 'EPSG:4326',
+                      featureProjection: currentProj,
+                    }),
+                  );
+                }
+              }
+            }
     });
   }, [layers, setRasterExtent]);
 
@@ -500,6 +519,175 @@ export const MapCanvas: React.FC = () => {
       snapInteractions.forEach((s) => map.removeInteraction(s));
     };
   }, [activeTool, measureMode, snapping, layers, measureGeometry]);
+
+  // 7. Selection (Select Rect / Poly) & Editor Tools (Draw Poly, Modify Vertex, Reshape, Cut, Explode)
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map) return;
+
+      const cleanupFns: (() => void)[] = [];
+      const format = new GeoJSON();
+      const viewProj = map.getView().getProjection().getCode();
+
+      const highlightStyle = new Style({
+        stroke: new Stroke({ color: '#06b6d4', width: 3.5 }),
+        fill: new Fill({ color: 'rgba(34, 211, 238, 0.35)' }),
+        image: new CircleStyle({
+          radius: 6,
+          fill: new Fill({ color: '#06b6d4' }),
+          stroke: new Stroke({ color: '#ffffff', width: 2 }),
+        }),
+      });
+
+      const syncSourceToStore = (layerId: string, src: VectorSource, label: string) => {
+        const fc = format.writeFeaturesObject(src.getFeatures(), {
+          featureProjection: viewProj,
+          dataProjection: 'EPSG:4326',
+        }) as unknown as import('../types/gis.types').GeoJsonFeatureCollection;
+        updateLayerGeojson(layerId, fc, label);
+      };
+
+      const attachSnapToVisibleLayers = () => {
+        if (!snapping.enabled) return;
+        for (const olLyr of olLayersRef.current.values()) {
+          if (olLyr instanceof VectorLayer && olLyr.getVisible()) {
+            const src = olLyr.getSource();
+            if (src) {
+              const snap = new Snap({
+                source: src,
+                vertex: snapping.types.vertex || snapping.types.end || snapping.types.point,
+                edge: snapping.types.edge,
+              });
+              map.addInteraction(snap);
+              cleanupFns.push(() => map.removeInteraction(snap));
+            }
+          }
+        }
+      };
+
+      // MODE A: EDITOR AKTIF
+      if (editor.active && editor.target?.type === 'layer') {
+        const targetLayerId = editor.target.layerId;
+        const targetOlLyr = olLayersRef.current.get(targetLayerId);
+        const targetSrc = targetOlLyr instanceof VectorLayer ? targetOlLyr.getSource() : null;
+
+        if (targetSrc) {
+          if (editor.tool === 'draw-polygon') {
+            const drawPoly = new Draw({
+              source: targetSrc,
+              type: 'Polygon',
+              style: highlightStyle,
+            });
+            drawPoly.on('drawend', (evt) => {
+              evt.feature.setProperties({ id: `FEAT-${Date.now().toString().slice(-4)}` });
+              setTimeout(() => syncSourceToStore(targetLayerId, targetSrc, 'Draw Polygon'), 0);
+              notify('Poligon baru ditambahkan ke layer.', 'success');
+            });
+            map.addInteraction(drawPoly);
+            cleanupFns.push(() => map.removeInteraction(drawPoly));
+            attachSnapToVisibleLayers();
+          } else if (
+            editor.tool === 'edit-vertex' ||
+            editor.tool === 'add-vertex' ||
+            editor.tool === 'del-vertex' ||
+            editor.tool === 'reshape'
+          ) {
+            const modify = new Modify({
+              source: targetSrc,
+              style: highlightStyle,
+              // del-vertex: klik vertex langsung menghapusnya tanpa perlu tahan Alt
+              deleteCondition:
+                editor.tool === 'del-vertex'
+                  ? click
+                  : (evt) => altKeyOnly(evt) && click(evt),
+            });
+            modify.on('modifyend', () => {
+              syncSourceToStore(targetLayerId, targetSrc, `Edit (${editor.tool})`);
+              notify('Perubahan vertex disimpan ke layer.', 'info');
+            });
+            map.addInteraction(modify);
+            cleanupFns.push(() => map.removeInteraction(modify));
+            attachSnapToVisibleLayers();
+          } else if (editor.tool === 'edit-select' || editor.tool === 'explode' || editor.tool === 'cut-polygon') {
+            const selEdit = new Select({
+              layers: targetOlLyr ? [targetOlLyr as VectorLayer<VectorSource>] : undefined,
+              style: highlightStyle,
+            });
+            selEdit.on('select', (evt) => {
+              const feat = evt.selected[0];
+              if (!feat) return;
+
+              if (editor.tool === 'explode') {
+                const geom = feat.getGeometry();
+                if (geom instanceof MultiPolygon) {
+                  const polys = geom.getPolygons();
+                  targetSrc.removeFeature(feat);
+                  polys.forEach((p, idx) => {
+                    const clone = feat.clone();
+                    clone.setGeometry(p);
+                    clone.set('part', idx + 1);
+                    targetSrc.addFeature(clone);
+                  });
+                  syncSourceToStore(targetLayerId, targetSrc, 'Explode MultiPolygon');
+                  notify(`MultiPolygon dipecah menjadi ${polys.length} bagian.`, 'success');
+                } else {
+                  notify('Fitur ini sudah berupa poligon tunggal.', 'info');
+                }
+              } else if (editor.tool === 'cut-polygon') {
+                notify('Gunakan Reshape / Del Vertex atau hubungkan ke geoprocessing server untuk pemotongan kompleks.', 'info');
+              }
+            });
+            map.addInteraction(selEdit);
+            cleanupFns.push(() => map.removeInteraction(selEdit));
+          }
+        }
+      }
+      // MODE B: SELECTION BIASA (Bukan Editor, Bukan Ruler)
+      else if (activeTool === 'select-rect' || activeTool === 'select-poly') {
+        const selectClick = new Select({ style: highlightStyle });
+        selectClick.on('select', () => {
+          const refs = selectClick.getFeatures().getArray().map((f, i) => ({
+            source: 'map-selection',
+            featureId: (f.getId() as string | number) ?? i,
+          }));
+          setSelection(refs);
+          if (refs.length > 0) notify(`${refs.length} fitur terpilih.`, 'success');
+        });
+        map.addInteraction(selectClick);
+        cleanupFns.push(() => map.removeInteraction(selectClick));
+
+        if (activeTool === 'select-rect') {
+          const dragBox = new DragBox({});
+          dragBox.on('boxend', () => {
+            const extent = dragBox.getGeometry().getExtent();
+            const selected = selectClick.getFeatures();
+            selected.clear();
+            for (const olLyr of olLayersRef.current.values()) {
+              if (olLyr instanceof VectorLayer && olLyr.getVisible()) {
+                const src = olLyr.getSource() as VectorSource | null;
+                src?.forEachFeatureIntersectingExtent(extent, (feat) => {
+                  selected.push(feat);
+                });
+              }
+            }
+            const count = selected.getLength();
+            setSelection(
+              selected.getArray().map((f, i) => ({
+                source: 'box-selection',
+                featureId: (f.getId() as string | number) ?? i,
+              })),
+            );
+            if (count > 0) notify(`${count} fitur terpilih dengan kotak seleksi.`, 'success');
+          });
+          map.addInteraction(dragBox);
+          cleanupFns.push(() => map.removeInteraction(dragBox));
+        }
+      }
+
+      return () => {
+        cleanupFns.forEach((fn) => fn());
+      };
+    }, [activeTool, editor, snapping, layers, setSelection, updateLayerGeojson, notify]);
 
   const handleResetRuler = () => {
     measureSourceRef.current.clear();

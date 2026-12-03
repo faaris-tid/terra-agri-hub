@@ -195,6 +195,7 @@ export interface GisState {
   setLayerVisible: (id: string, visible: boolean) => void;
   setLayerOpacity: (id: string, opacity: number) => void;
   setLayerStyle: (id: string, patch: Partial<LayerStyle>) => void;
+  updateLayerGeojson: (id: string, geojson: GeoJsonFeatureCollection, actionLabel?: string) => void;
   renameLayer: (id: string, nama: string) => void;
   setActiveLayer: (id: string | null) => void;
   setRasterExtent: (id: string, extent4326: Bbox) => void;
@@ -604,13 +605,40 @@ export const useGisStore = create<GisState>()((set, get) => {
     setLayerOpacity: (id, opacity) => patchLayer(id, { opacity: Math.min(1, Math.max(0, opacity)) }),
 
     setLayerStyle: (id, patch) =>
-      set((s) => ({
-        layers: s.layers.map((l) =>
-          l.id === id && l.kind === 'vector-import' ? { ...l, style: { ...l.style, ...patch } } : l,
-        ),
-      })),
+          set((s) => ({
+            layers: s.layers.map((l) =>
+              l.id === id && l.kind === 'vector-import' ? { ...l, style: { ...l.style, ...patch } } : l,
+            ),
+          })),
 
-    renameLayer: (id, nama) => {
+    updateLayerGeojson: (id, geojson, actionLabel = 'Edit Geometri') => {
+          const prev = get().layers.find((l) => l.id === id);
+          if (!prev || prev.kind !== 'vector-import') return;
+          const prevGeojson = prev.geojson;
+          const applyFc = (fc: GeoJsonFeatureCollection) =>
+            set((s) => ({
+              layers: s.layers.map((l) =>
+                l.id === id && l.kind === 'vector-import'
+                  ? {
+                      ...l,
+                      geojson: fc,
+                      featureCount: fc.features.length,
+                      bbox4326: bboxOf(fc),
+                      geomKind: detectGeomKind(fc),
+                    }
+                  : l,
+              ),
+            }));
+
+          applyFc(geojson);
+          record(
+            `${actionLabel}: ${prev.name}`,
+            () => applyFc(prevGeojson),
+            () => applyFc(geojson),
+          );
+        },
+
+        renameLayer: (id, nama) => {
       const trimmed = nama.trim();
       if (trimmed) patchLayer(id, { name: trimmed });
     },

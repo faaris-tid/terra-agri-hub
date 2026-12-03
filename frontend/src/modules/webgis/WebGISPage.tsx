@@ -95,31 +95,37 @@ export const WebGISPage: React.FC = () => {
           setSelectDropOpen(false);
         }}
       >
-        {/* SIDEBAR NAVIGASI UTAMA TERRA AGRI HUB (Biru Tua) */}
-        <aside className="w-52 bg-[#071e54] text-slate-200 flex flex-col justify-between shrink-0 z-40">
-          <div>
-            <div className="px-4 py-5 flex items-center gap-3">
-              <div className="w-8 h-9 rounded-lg bg-amber-500 shrink-0 shadow-xs" />
-              <div className="font-bold text-white text-sm leading-tight tracking-wide">
-                Terra Agri
-                <br />
-                Hub
-              </div>
+      {/* SIDEBAR NAVIGASI UTAMA TERRA AGRI HUB (Biru Tua) */}
+      <aside
+        style={{ backgroundColor: '#071e54' }}
+        className="w-52 bg-blue-950 text-slate-200 flex flex-col justify-between shrink-0 z-40"
+      >
+        <div>
+          <div className="px-4 py-5 flex items-center gap-3">
+            <div className="w-8 h-9 rounded-lg bg-amber-500 shrink-0 shadow-xs" />
+            <div className="font-bold text-white text-sm leading-tight tracking-wide">
+              Terra Agri
+              <br />
+              Hub
             </div>
+          </div>
 
-            <nav className="px-2.5 space-y-1 text-xs">
-              <button
-                type="button"
-                onClick={() => notify('Modul Dashboard tersedia pada tahap lanjutan.', 'info')}
-                className="w-full text-left px-3 py-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition"
+          <nav className="px-2.5 space-y-1 text-xs">
+            <button
+              type="button"
+              onClick={() => notify('Modul Dashboard tersedia pada tahap lanjutan.', 'info')}
+              className="w-full text-left px-3 py-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition"
+            >
+              Dashboard
+            </button>
+
+            <div className="space-y-1">
+              <div
+                style={{ backgroundColor: '#1d63ed' }}
+                className="px-3 py-2 rounded-lg bg-blue-600 text-white font-semibold shadow-xs"
               >
-                Dashboard
-              </button>
-
-              <div className="space-y-1">
-                <div className="px-3 py-2 rounded-lg bg-[#1d63ed] text-white font-semibold shadow-xs">
-                  Geospasial
-                </div>
+                Geospasial
+              </div>
                 <div className="pl-3 space-y-0.5">
                   <div className="px-3 py-1.5 rounded-lg bg-white/10 text-white font-semibold">
                     WebGIS
