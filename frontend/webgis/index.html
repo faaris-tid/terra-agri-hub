@@ -429,7 +429,7 @@
                                     <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Format Input</label>
                                     <select id="xy-format" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-700 focus:outline-none focus:border-blue-500">
                                         <option value="dd">Decimal Degrees (Lat, Lon)</option>
-                                        <option value="utm">UTM Zone 48S (Easting, Northing)</option>
+                                        <option value="utm">UTM zona Data Frame (Easting, Northing)</option>
                                     </select>
                                 </div>
                                 <div class="grid grid-cols-2 gap-2">
@@ -962,7 +962,7 @@
                 </div>
                 <button onclick="closeModal('modal-dataframe')" class="text-slate-400 hover:text-slate-700 text-lg font-bold">&times;</button>
             </div>
-            <div class="p-4 space-y-2.5">
+            <div class="p-4 space-y-2.5 max-h-[60vh] overflow-y-auto">
                 <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
                     <input type="radio" name="crs-choice" value="EPSG:3857|WGS 84 / Web Mercator" checked class="mt-1 text-blue-600">
                     <div>
@@ -977,6 +977,21 @@
                         <div class="text-[11px] text-slate-500">Sistem koordinat geografis derajat desimal (Lat/Lon).</div>
                     </div>
                 </label>
+                                <div class="pt-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">UTM Indonesia — Belahan Selatan (WGS 84)</div>
+                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                    <input type="radio" name="crs-choice" value="EPSG:32746|WGS 84 / UTM Zone 46S" class="mt-1 text-blue-600">
+                    <div>
+                        <div class="font-semibold text-slate-800">WGS 84 / UTM Zone 46S (EPSG:32746)</div>
+                        <div class="text-[11px] text-slate-500">Aceh bagian barat & Pulau Simeulue (lepas pantai)</div>
+                    </div>
+                </label>
+                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                    <input type="radio" name="crs-choice" value="EPSG:32747|WGS 84 / UTM Zone 47S" class="mt-1 text-blue-600">
+                    <div>
+                        <div class="font-semibold text-slate-800">WGS 84 / UTM Zone 47S (EPSG:32747)</div>
+                        <div class="text-[11px] text-slate-500">Sumatra bagian barat: Sumatra Barat, Bengkulu, Lampung barat</div>
+                    </div>
+                </label>
                 <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
                     <input type="radio" name="crs-choice" value="EPSG:32748|WGS 84 / UTM Zone 48S" class="mt-1 text-blue-600">
                     <div>
@@ -984,7 +999,98 @@
                         <div class="text-[11px] text-slate-500">Proyeksi metrik presisi untuk wilayah Jawa Barat, DKI Jakarta & Sumatra Selatan.</div>
                     </div>
                 </label>
-                
+                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                    <input type="radio" name="crs-choice" value="EPSG:32749|WGS 84 / UTM Zone 49S" class="mt-1 text-blue-600">
+                    <div>
+                        <div class="font-semibold text-slate-800">WGS 84 / UTM Zone 49S (EPSG:32749)</div>
+                        <div class="text-[11px] text-slate-500">Jawa Tengah, DI Yogyakarta, Kalimantan Tengah bagian barat</div>
+                    </div>
+                </label>
+                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                    <input type="radio" name="crs-choice" value="EPSG:32750|WGS 84 / UTM Zone 50S" class="mt-1 text-blue-600">
+                    <div>
+                        <div class="font-semibold text-slate-800">WGS 84 / UTM Zone 50S (EPSG:32750)</div>
+                        <div class="text-[11px] text-slate-500">Jawa Timur, Bali, NTB, Kalimantan Selatan & Timur, Sulawesi Barat</div>
+                    </div>
+                </label>
+                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                    <input type="radio" name="crs-choice" value="EPSG:32751|WGS 84 / UTM Zone 51S" class="mt-1 text-blue-600">
+                    <div>
+                        <div class="font-semibold text-slate-800">WGS 84 / UTM Zone 51S (EPSG:32751)</div>
+                        <div class="text-[11px] text-slate-500">Sulawesi bagian tengah-timur, NTT bagian barat</div>
+                    </div>
+                </label>
+                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                    <input type="radio" name="crs-choice" value="EPSG:32752|WGS 84 / UTM Zone 52S" class="mt-1 text-blue-600">
+                    <div>
+                        <div class="font-semibold text-slate-800">WGS 84 / UTM Zone 52S (EPSG:32752)</div>
+                        <div class="text-[11px] text-slate-500">Maluku bagian selatan, NTT bagian timur</div>
+                    </div>
+                </label>
+                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                    <input type="radio" name="crs-choice" value="EPSG:32753|WGS 84 / UTM Zone 53S" class="mt-1 text-blue-600">
+                    <div>
+                        <div class="font-semibold text-slate-800">WGS 84 / UTM Zone 53S (EPSG:32753)</div>
+                        <div class="text-[11px] text-slate-500">Papua Barat Daya, Papua bagian barat & selatan</div>
+                    </div>
+                </label>
+                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                    <input type="radio" name="crs-choice" value="EPSG:32754|WGS 84 / UTM Zone 54S" class="mt-1 text-blue-600">
+                    <div>
+                        <div class="font-semibold text-slate-800">WGS 84 / UTM Zone 54S (EPSG:32754)</div>
+                        <div class="text-[11px] text-slate-500">Papua bagian timur</div>
+                    </div>
+                </label>
+                <div class="pt-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">UTM Indonesia — Belahan Utara (WGS 84)</div>
+                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                    <input type="radio" name="crs-choice" value="EPSG:32646|WGS 84 / UTM Zone 46N" class="mt-1 text-blue-600">
+                    <div>
+                        <div class="font-semibold text-slate-800">WGS 84 / UTM Zone 46N (EPSG:32646)</div>
+                        <div class="text-[11px] text-slate-500">Aceh bagian utara (Sabang)</div>
+                    </div>
+                </label>
+                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                    <input type="radio" name="crs-choice" value="EPSG:32647|WGS 84 / UTM Zone 47N" class="mt-1 text-blue-600">
+                    <div>
+                        <div class="font-semibold text-slate-800">WGS 84 / UTM Zone 47N (EPSG:32647)</div>
+                        <div class="text-[11px] text-slate-500">Aceh, Sumatra Utara, Riau bagian utara</div>
+                    </div>
+                </label>
+                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                    <input type="radio" name="crs-choice" value="EPSG:32648|WGS 84 / UTM Zone 48N" class="mt-1 text-blue-600">
+                    <div>
+                        <div class="font-semibold text-slate-800">WGS 84 / UTM Zone 48N (EPSG:32648)</div>
+                        <div class="text-[11px] text-slate-500">Kepulauan Riau, Kalimantan Barat bagian utara</div>
+                    </div>
+                </label>
+                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                    <input type="radio" name="crs-choice" value="EPSG:32649|WGS 84 / UTM Zone 49N" class="mt-1 text-blue-600">
+                    <div>
+                        <div class="font-semibold text-slate-800">WGS 84 / UTM Zone 49N (EPSG:32649)</div>
+                        <div class="text-[11px] text-slate-500">Kalimantan Barat & Utara bagian barat</div>
+                    </div>
+                </label>
+                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                    <input type="radio" name="crs-choice" value="EPSG:32650|WGS 84 / UTM Zone 50N" class="mt-1 text-blue-600">
+                    <div>
+                        <div class="font-semibold text-slate-800">WGS 84 / UTM Zone 50N (EPSG:32650)</div>
+                        <div class="text-[11px] text-slate-500">Kalimantan Timur & Utara</div>
+                    </div>
+                </label>
+                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                    <input type="radio" name="crs-choice" value="EPSG:32651|WGS 84 / UTM Zone 51N" class="mt-1 text-blue-600">
+                    <div>
+                        <div class="font-semibold text-slate-800">WGS 84 / UTM Zone 51N (EPSG:32651)</div>
+                        <div class="text-[11px] text-slate-500">Sulawesi Utara, Gorontalo</div>
+                    </div>
+                </label>
+                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                    <input type="radio" name="crs-choice" value="EPSG:32652|WGS 84 / UTM Zone 52N" class="mt-1 text-blue-600">
+                    <div>
+                        <div class="font-semibold text-slate-800">WGS 84 / UTM Zone 52N (EPSG:32652)</div>
+                        <div class="text-[11px] text-slate-500">Maluku Utara</div>
+                    </div>
+                </label>
             </div>
             <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
                 <button onclick="closeModal('modal-dataframe')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-medium hover:bg-slate-100">Batal</button>
