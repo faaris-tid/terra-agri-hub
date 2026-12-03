@@ -327,13 +327,18 @@ export const useGisStore = create<GisState>()((set, get) => {
   const setVisibleRaw = (id: string, visible: boolean) => patchLayer(id, { visible });
 
   const addWithHistory = (layer: GisLayer) => {
-    insertLayer(layer, 0);
-    record(
-      `Tambah layer: ${layer.name}`,
-      () => void detachLayer(layer.id),
-      () => insertLayer(layer, 0),
-    );
-  };
+      const isFirstLayer = get().layers.length === 0;
+      insertLayer(layer, 0);
+      record(
+        `Tambah layer: ${layer.name}`,
+        () => void detachLayer(layer.id),
+        () => insertLayer(layer, 0),
+      );
+      // Seperti ArcMap: jika ini layer pertama di Data Frame, ikuti CRS asli layer tersebut
+      if (isFirstLayer && layer.crsAsli) {
+        void get().setDataFrameCrs(layer.crsAsli);
+      }
+    };
 
   // ---- toast ----
   const notify = (message: string, type: ToastType = 'info') => {
