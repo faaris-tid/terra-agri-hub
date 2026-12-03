@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from passlib.context import CryptContext
@@ -11,24 +12,36 @@ from typing import List
 from .database import engine, Base, get_db
 from .config import settings
 from . import models, schemas
+from .geo_router import router as geo_router, WORKSPACE_DIR
 
 # Buat tabel otomatis di PostgreSQL saat startup
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="Terra Agri Hub API",
-    description="Backend WebGIS Operasional Perkebunan (PostGIS + COG)",
-    version="0.2.0"
+    description="Backend WebGIS Operasional Perkebunan (PostGIS + COG + Geoprocessing)",
+    version="0.3.0"
 )
 
-# Izinkan akses dari Frontend Vite (localhost:5173) maupun perangkat lapangan di LAN
+# Izinkan akses dari Frontend Vite serta HTTP Range Requests untuk streaming COG
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:4173",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["*", "Range"],
+    expose_headers=["Accept-Ranges", "Content-Range", "Content-Length", "X-Catatan-Ekspor"],
 )
+
+# Mount folder storage untuk streaming COG (Byte-Range) dan hasil ekspor
+app.mount("/files", StaticFiles(directory=str(WORKSPACE_DIR)), name="files")
+
+# Daftarkan seluruh endpoint /api/geo/* ke aplikasi utama
+app.include_router(geo_router)
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
