@@ -1,0 +1,884 @@
+import { create } from 'zustand';
+import { authApi, kebunApi } from '../../../api/geoApi';
+import { geoApi, kelompokkanBerkas, namaBerkasEkspor, unduhBlob } from '../../../api/geoApi';
+import { UNAUTHORIZED_EVENT, errorMessage, getToken, isAbortError, setToken } from '../../../api/axiosClient';
+import { crsLabel, ensureCrs, initProjections, normalizeEpsg } from '../utils/crsProj4';
+import type {
+  Bbox,
+  CogJobEntry,
+  CrsCode,
+  CrsUnit,
+  EditTarget,
+  EditorTool,
+  EstateItem,
+  FormatEkspor,
+  GeoJsonFeatureCollection,
+  GeoJsonGeometry,
+  GeomKind,
+  GisLayer,
+  HierarchyKey,
+  HistoryItem,
+  ImportWizardState,
+  InspeksiResponse,
+  JenisRaster,
+  JobCOG,
+  LayerStyle,
+  MapTool,
+  OrthoMeta,
+  Pengukuran,
+  RasterCogLayer,
+  RegisterPayload,
+  SelectMode,
+  SelectedFeatureRef,
+  SnapType,
+  ToastItem,
+  ToastType,
+  UserProfile,
+  VectorImportLayer,
+} from '../types/gis.types';
+
+// ---------------------------------------------------------------------------
+// Kebijakan akses
+// ---------------------------------------------------------------------------
+
+/**
+ * Bawaan: semua pengguna boleh mengedit (Tahap 3 tidak memakai pembatasan per estate).
+ * Set VITE_ENFORCE_ROLES=true untuk mengunci Editor Tools berdasarkan peran.
+ */
+const ENFORCE_ROLES = import.meta.env.VITE_ENFORCE_ROLES === 'true';
+/** Asumsi: hanya admin dan manager yang boleh mengubah batas blok saat pengunci peran aktif. */
+export const ROLES_BOLEH_EDIT: readonly string[] = ['admin', 'manager'];
+
+export const canEditBoundaries = (user: UserProfile | null): boolean =>
+  !ENFORCE_ROLES || (user !== null && ROLES_BOLEH_EDIT.includes(user.role));
+
+// ---------------------------------------------------------------------------
+// Utilitas
+// ---------------------------------------------------------------------------
+
+let seq = 0;
+/** crypto.randomUUID hanya ada di konteks aman; aplikasi juga diakses lewat HTTP di LAN. */
+const uid = (prefix: string) =>
+  `${prefix}-${Date.now().toString(36)}-${(seq++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+const PALETTE = ['#16a34a', '#2563eb', '#f97316', '#9333ea', '#dc2626', '#0891b2', '#ca8a04'];
+let paletteIdx = 0;
+
+const defaultStyle = (): LayerStyle => ({
+  color: PALETTE[paletteIdx++ % PALETTE.length],
+  fillOpacity: 0.25,
+  strokeWidth: 2,
+  pointRadius: 6,
+  showLabels: false,
+  labelField: null,
+});
+
+const baseName = (nama: string) => nama.replace(/\.[^.]+$/, '');
+
+function detectGeomKind(fc: GeoJsonFeatureCollection): GeomKind {
+  const kinds = new Set<GeomKind>();
+  for (const f of fc.features) {
+    const t = f.geometry?.type;
+    if (!t) continue;
+    kinds.add(t.endsWith('Point') ? 'point' : t.endsWith('LineString') ? 'line' : 'polygon');
+  }
+  if (kinds.size === 0) return 'polygon';
+  return kinds.size === 1 ? [...kinds][0] : 'mixed';
+}
+
+function bboxOf(fc: GeoJsonFeatureCollection): Bbox | null {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const walk = (c: unknown): void => {
+    if (!Array.isArray(c)) return;
+    if (typeof c[0] === 'number' && typeof c[1] === 'number') {
+      const [x, y] = c as [number, number];
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      return;
+    }
+    c.forEach(walk);
+  };
+  const walkGeom = (g: GeoJsonGeometry | null): void => {
+    if (!g) return;
+    if (g.type === 'GeometryCollection') g.geometries?.forEach(walkGeom);
+    else walk(g.coordinates);
+  };
+  fc.features.forEach((f) => walkGeom(f.geometry));
+  return Number.isFinite(minX) ? [minX, minY, maxX, maxY] : null;
+}
+
+/** Tebakan jenis raster dari nama berkas saat drag-and-drop tanpa dialog Upload Ortho. */
+const guessRasterKind = (nama: string): JenisRaster => (/(^|[^a-z])(dsm|dem|dtm)([^a-z]|$)/i.test(nama) ? 'dsm' : 'ortho');
+
+const clock = () => {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+// ---------------------------------------------------------------------------
+// Bentuk state
+// ---------------------------------------------------------------------------
+
+interface DataFrameState {
+  crs: CrsCode;
+  name: string;
+  unit: CrsUnit;
+  status: 'ready' | 'loading';
+  /** Galat perubahan CRS terakhir; CRS lama tetap dipakai. */
+  error: string | null;
+}
+
+interface SnappingState {
+  enabled: boolean;
+  types: Record<SnapType, boolean>;
+}
+
+interface EditorState {
+  active: boolean;
+  tool: EditorTool | null;
+  target: EditTarget | null;
+}
+
+interface MeasureState {
+  busy: boolean;
+  error: string | null;
+  result: Pengukuran | null;
+}
+
+interface HistoryEntry extends HistoryItem {
+  undo: () => void;
+  redo: () => void;
+}
+
+export interface GisState {
+  // --- Data Frame CRS ---
+  dataFrame: DataFrameState;
+  /**
+   * Naik setiap kali CRS Data Frame berubah. MapCanvas harus bereaksi terhadapnya dengan
+   * membuat View baru pada proyeksi baru DAN membangun ulang fitur semua layer vektor dari
+   * `geojson` EPSG:4326 (readFeatures dengan featureProjection baru). Mengganti View saja
+   * membuat geometri vektor tidak ikut direproyeksi.
+   */
+  crsRevision: number;
+  setDataFrameCrs: (input: string) => Promise<boolean>;
+
+  // --- Alat peta ---
+  activeTool: MapTool;
+  selectMode: SelectMode;
+  setActiveTool: (tool: MapTool) => void;
+  setSelectMode: (mode: SelectMode) => void;
+  snapping: SnappingState;
+  toggleSnapping: () => void;
+  toggleSnapType: (type: SnapType) => void;
+  editor: EditorState;
+  startEditing: (target: EditTarget) => boolean;
+  stopEditing: () => void;
+  setEditorTool: (tool: EditorTool | null) => void;
+  selection: SelectedFeatureRef[];
+  setSelection: (items: SelectedFeatureRef[]) => void;
+  clearSelection: () => void;
+
+  // --- Layer ---
+  /** Indeks 0 = paling atas. */
+  layers: GisLayer[];
+  activeLayerId: string | null;
+  basemapVisible: boolean;
+  hierarchyVisibility: Record<string, boolean>;
+  addLayer: (layer: GisLayer) => void;
+  removeLayer: (id: string) => void;
+  moveLayer: (id: string, delta: -1 | 1) => void;
+  setLayerVisible: (id: string, visible: boolean) => void;
+  setLayerOpacity: (id: string, opacity: number) => void;
+  setLayerStyle: (id: string, patch: Partial<LayerStyle>) => void;
+  updateLayerGeojson: (id: string, geojson: GeoJsonFeatureCollection, actionLabel?: string) => void;
+  renameLayer: (id: string, nama: string) => void;
+  setActiveLayer: (id: string | null) => void;
+  setRasterExtent: (id: string, extent4326: Bbox) => void;
+  setBasemapVisible: (visible: boolean) => void;
+  setHierarchyVisible: (key: HierarchyKey, visible: boolean) => void;
+
+  // --- Impor (G1, G2, G3) ---
+  importWizard: ImportWizardState;
+  importFiles: (files: File[], ortho?: OrthoMeta) => Promise<void>;
+  confirmImportCrs: (crs: string, jenis?: JenisRaster) => Promise<void>;
+  skipCurrentImport: () => Promise<void>;
+  closeImportWizard: () => void;
+  cogJobs: CogJobEntry[];
+  dismissCogJob: (jobId: string) => void;
+
+  // --- Pengukuran (G4) dan ekspor (G5) ---
+  measure: MeasureState;
+  measureGeometry: (geometri: GeoJsonGeometry, label: string) => Promise<void>;
+  clearMeasurement: () => void;
+  exportLayer: (layerId: string, format: FormatEkspor, crs: string) => Promise<boolean>;
+
+  // --- Riwayat ---
+  undoStack: HistoryEntry[];
+  redoStack: HistoryEntry[];
+  undo: () => void;
+  redo: () => void;
+
+  // --- Akun dan hierarki ---
+  user: UserProfile | null;
+  authStatus: 'unknown' | 'anon' | 'authed';
+  hydrateSession: () => Promise<void>;
+  login: (username: string, password: string) => Promise<void>;
+  registerAndLogin: (payload: RegisterPayload) => Promise<void>;
+  logout: () => void;
+  estates: EstateItem[];
+  estatesStatus: 'idle' | 'loading' | 'ready' | 'error';
+  estatesError: string | null;
+  selectedEstateId: number | null;
+  loadEstates: () => Promise<void>;
+  selectEstate: (id: number | null) => void;
+  /** Menyetel Data Frame ke zona UTM bawaan estate terpilih. Tidak dipanggil otomatis. */
+  applyEstateCrs: () => Promise<boolean>;
+
+  // --- UI ---
+  toasts: ToastItem[];
+  notify: (message: string, type?: ToastType) => void;
+  dismissToast: (id: string) => void;
+}
+
+// ---------------------------------------------------------------------------
+// Nilai non-serializable di luar state
+// ---------------------------------------------------------------------------
+
+const MAX_HISTORY = 50;
+const pollers = new Map<string, AbortController>();
+let dfSeq = 0;
+let measureSeq = 0;
+
+const emptyWizard = (): ImportWizardState => ({
+  open: false,
+  step: 'idle',
+  current: null,
+  queue: [],
+  inspeksi: null,
+  masalah: [],
+  error: null,
+  uploadProgress: 0,
+  ortho: null,
+});
+
+const BUSY_STEPS = new Set<ImportWizardState['step']>([
+  'inspecting',
+  'confirm-crs',
+  'rejected',
+  'importing',
+  'error',
+]);
+
+// ---------------------------------------------------------------------------
+// Store
+// ---------------------------------------------------------------------------
+
+export const useGisStore = create<GisState>()((set, get) => {
+  // ---- riwayat ----
+  const record = (label: string, undo: () => void, redo: () => void) =>
+    set((s) => ({
+      undoStack: [...s.undoStack, { label, time: clock(), undo, redo }].slice(-MAX_HISTORY),
+      redoStack: [],
+    }));
+
+  // ---- layer (tanpa riwayat; dipakai ulang oleh undo/redo) ----
+  const insertLayer = (layer: GisLayer, index = 0) =>
+    set((s) => {
+      const layers = [...s.layers];
+      layers.splice(Math.max(0, Math.min(index, layers.length)), 0, layer);
+      return { layers, activeLayerId: s.activeLayerId ?? layer.id };
+    });
+
+  const detachLayer = (id: string): number => {
+    const index = get().layers.findIndex((l) => l.id === id);
+    if (index < 0) return -1;
+    set((s) => {
+      const layers = s.layers.filter((l) => l.id !== id);
+      return {
+        layers,
+        activeLayerId: s.activeLayerId === id ? (layers[0]?.id ?? null) : s.activeLayerId,
+        selection: s.selection.filter((r) => r.source !== id),
+        editor:
+          s.editor.target?.type === 'layer' && s.editor.target.layerId === id
+            ? { active: false, tool: null, target: null }
+            : s.editor,
+      };
+    });
+    return index;
+  };
+
+  const swapLayer = (id: string, delta: -1 | 1): boolean => {
+    const layers = [...get().layers];
+    const i = layers.findIndex((l) => l.id === id);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= layers.length) return false;
+    [layers[i], layers[j]] = [layers[j], layers[i]];
+    set({ layers });
+    return true;
+  };
+
+  const patchLayer = (id: string, patch: Partial<GisLayer>) =>
+    set((s) => ({ layers: s.layers.map((l) => (l.id === id ? ({ ...l, ...patch } as GisLayer) : l)) }));
+
+  const setVisibleRaw = (id: string, visible: boolean) => patchLayer(id, { visible });
+
+  const addWithHistory = (layer: GisLayer) => {
+      const isFirstLayer = get().layers.length === 0;
+      insertLayer(layer, 0);
+      record(
+        `Tambah layer: ${layer.name}`,
+        () => void detachLayer(layer.id),
+        () => insertLayer(layer, 0),
+      );
+      // Seperti ArcMap: jika ini layer pertama di Data Frame, ikuti CRS asli layer tersebut
+      if (isFirstLayer && layer.crsAsli) {
+        void get().setDataFrameCrs(layer.crsAsli);
+      }
+    };
+
+  // ---- toast ----
+  const notify = (message: string, type: ToastType = 'info') => {
+    const id = uid('toast');
+    set((s) => ({ toasts: [...s.toasts, { id, message, type, createdAt: Date.now() }].slice(-5) }));
+    setTimeout(() => get().dismissToast(id), type === 'error' ? 7000 : 3500);
+  };
+
+  // ---- wizard impor ----
+  const patchWizard = (patch: Partial<ImportWizardState>) =>
+    set((s) => ({ importWizard: { ...s.importWizard, ...patch } }));
+
+  const finishWizardIfIdle = () => {
+    if (get().importWizard.queue.length === 0) set({ importWizard: emptyWizard() });
+  };
+
+  const trackCog = (job: JobCOG, nama: string, fileId: string, crsAsli: CrsCode, meta: OrthoMeta) => {
+    const entry: CogJobEntry = {
+      jobId: job.job_id,
+      fileId,
+      nama,
+      status: job.status,
+      error: job.error,
+      metadata: job.metadata,
+      crsAsli,
+      meta,
+      startedAt: Date.now(),
+      finishedAt: null,
+    };
+    set((s) => ({ cogJobs: [...s.cogJobs, entry] }));
+
+    const updateJob = (patch: Partial<CogJobEntry>) =>
+      set((s) => ({ cogJobs: s.cogJobs.map((j) => (j.jobId === job.job_id ? { ...j, ...patch } : j)) }));
+
+    const ac = new AbortController();
+    pollers.set(job.job_id, ac);
+
+    geoApi
+      .pollCog(job.job_id, {
+        signal: ac.signal,
+        onUpdate: (j) => updateJob({ status: j.status, error: j.error, metadata: j.metadata }),
+      })
+      .then((final) => {
+        if (final.status === 'selesai' && final.cog_url) {
+          updateJob({ status: 'selesai', metadata: final.metadata, finishedAt: Date.now() });
+          const layer: RasterCogLayer = {
+            kind: 'raster-cog',
+            id: uid('lyr'),
+            name: baseName(nama),
+            visible: true,
+            opacity: 1,
+            fileId,
+            jobId: job.job_id,
+            cogUrl: final.cog_url,
+            jenis: meta.jenis,
+            crsAsli,
+            crsKeluar: final.metadata?.crs_keluar ?? 'EPSG:3857',
+            meta,
+            metadata: final.metadata,
+            extent4326: null,
+          };
+          addWithHistory(layer);
+          notify(`${nama}: konversi COG selesai.`, 'success');
+        } else {
+          const pesan = final.error ?? 'Konversi COG gagal tanpa pesan dari server.';
+          updateJob({ status: 'gagal', error: pesan, finishedAt: Date.now() });
+          notify(`${nama}: ${pesan}`, 'error');
+        }
+      })
+      .catch((e: unknown) => {
+        if (isAbortError(e)) return;
+        updateJob({ status: 'gagal', error: errorMessage(e), finishedAt: Date.now() });
+        notify(`${nama}: ${errorMessage(e)}`, 'error');
+      })
+      .finally(() => pollers.delete(job.job_id));
+  };
+
+  /** Mengimpor dataset yang CRS-nya sudah pasti, lalu lanjut ke dataset antrean berikutnya. */
+  const runImport = async (insp: InspeksiResponse, crs: CrsCode, jenisOverride: JenisRaster | undefined, fromConfirm: boolean) => {
+    const w = get().importWizard;
+    const nama = w.current?.nama ?? insp.path;
+    patchWizard({ step: 'importing', error: null });
+    try {
+      if (insp.jenis === 'vektor') {
+        const r = await geoApi.imporVektor(insp.file_id, crs);
+        const fc = JSON.parse(r.geojson) as GeoJsonFeatureCollection;
+        const layer: VectorImportLayer = {
+          kind: 'vector-import',
+          id: uid('lyr'),
+          name: baseName(nama),
+          visible: true,
+          opacity: 1,
+          fileId: insp.file_id,
+          crsAsli: crs,
+          geojson: fc,
+          geomKind: detectGeomKind(fc),
+          featureCount: r.ringkasan.jumlah_fitur,
+          bbox4326: bboxOf(fc),
+          style: defaultStyle(),
+          ringkasan: r.ringkasan,
+        };
+        addWithHistory(layer);
+        const info = [`${r.ringkasan.jumlah_fitur} fitur`];
+        if (r.ringkasan.jumlah_geometri_diperbaiki) info.push(`${r.ringkasan.jumlah_geometri_diperbaiki} geometri diperbaiki`);
+        if (r.ringkasan.jumlah_geometri_kosong) info.push(`${r.ringkasan.jumlah_geometri_kosong} geometri kosong`);
+        notify(`${nama}: ${info.join(', ')} (${r.ringkasan.crs_sumber} ke EPSG:4326).`, 'success');
+      } else if (insp.jenis === 'raster') {
+        const meta: OrthoMeta = { ...(w.ortho ?? { jenis: guessRasterKind(nama) }) };
+        if (jenisOverride) meta.jenis = jenisOverride;
+        const job = await geoApi.mulaiCog({ ...meta, file_id: insp.file_id, jenis: meta.jenis, crs_sumber: crs });
+        trackCog(job, nama, insp.file_id, crs, meta);
+        notify(`${nama}: konversi ke COG dimulai.`, 'info');
+      } else {
+        throw new Error('Jenis berkas tidak dikenal.');
+      }
+    } catch (e) {
+      // CRS yang salah ditolak server (mis. hasil di luar rentang derajat): beri kesempatan memilih ulang.
+      patchWizard(
+        fromConfirm
+          ? { step: 'confirm-crs', error: errorMessage(e) }
+          : { step: 'error', error: errorMessage(e) },
+      );
+      return;
+    }
+    await nextImport();
+  };
+
+  const nextImport = async (): Promise<void> => {
+    const [group, ...rest] = get().importWizard.queue;
+    if (!group) {
+      finishWizardIfIdle();
+      return;
+    }
+    patchWizard({
+      queue: rest,
+      current: group,
+      step: 'inspecting',
+      inspeksi: null,
+      masalah: [],
+      error: null,
+      uploadProgress: 0,
+    });
+    try {
+      const insp = await geoApi.inspeksi(group, { onProgress: (p) => patchWizard({ uploadProgress: p }) });
+      patchWizard({ inspeksi: insp, masalah: insp.masalah });
+      if (insp.status === 'ditolak') {
+        patchWizard({ step: 'rejected' });
+      } else if (insp.status === 'perlu_konfirmasi' || !insp.crs) {
+        patchWizard({ step: 'confirm-crs' });
+      } else {
+        await runImport(insp, insp.crs, undefined, false);
+      }
+    } catch (e) {
+      patchWizard({ step: 'error', error: errorMessage(e) });
+    }
+  };
+
+  return {
+    // ---------------------------------------------------------------- Data Frame
+    dataFrame: { crs: 'EPSG:3857', name: crsLabel('EPSG:3857'), unit: 'm', status: 'ready', error: null },
+    crsRevision: 0,
+
+    setDataFrameCrs: async (input) => {
+      const code = normalizeEpsg(input);
+      const prev = get().dataFrame;
+      if (!code) {
+        set({ dataFrame: { ...prev, error: `Kode CRS tidak valid: "${input}". Contoh: 32748 atau EPSG:32748.` } });
+        return false;
+      }
+      if (code === prev.crs && prev.status === 'ready') {
+        set({ dataFrame: { ...prev, error: null } });
+        return true;
+      }
+      const mySeq = ++dfSeq;
+      set({ dataFrame: { ...prev, status: 'loading', error: null } });
+      try {
+        const info = await ensureCrs(code);
+        if (mySeq !== dfSeq) return false; // sudah ada permintaan CRS yang lebih baru
+        set((s) => ({
+          dataFrame: { crs: info.code, name: info.name, unit: info.unit, status: 'ready', error: null },
+          crsRevision: s.crsRevision + 1,
+        }));
+        return true;
+      } catch (e) {
+        if (mySeq === dfSeq) set({ dataFrame: { ...prev, status: 'ready', error: errorMessage(e) } });
+        return false;
+      }
+    },
+
+    // ---------------------------------------------------------------- Alat
+    activeTool: 'pan',
+    selectMode: 'select-rect',
+    setActiveTool: (tool) => set({ activeTool: tool }),
+    setSelectMode: (mode) => set({ selectMode: mode, activeTool: mode }),
+
+    snapping: { enabled: true, types: { point: true, end: true, vertex: true, edge: false } },
+    toggleSnapping: () => set((s) => ({ snapping: { ...s.snapping, enabled: !s.snapping.enabled } })),
+    toggleSnapType: (type) =>
+      set((s) => ({
+        snapping: { ...s.snapping, types: { ...s.snapping.types, [type]: !s.snapping.types[type] } },
+      })),
+
+    editor: { active: false, tool: null, target: null },
+    startEditing: (target) => {
+      if (!canEditBoundaries(get().user)) {
+        notify('Peran Anda tidak diizinkan mengedit batas.', 'error');
+        return false;
+      }
+      set({ editor: { active: true, tool: 'edit-select', target } });
+      return true;
+    },
+    stopEditing: () => set({ editor: { active: false, tool: null, target: null } }),
+    setEditorTool: (tool) => {
+      if (!get().editor.active) return;
+      set((s) => ({ editor: { ...s.editor, tool } }));
+    },
+
+    selection: [],
+    setSelection: (items) => set({ selection: items }),
+    clearSelection: () => set({ selection: [] }),
+
+    // ---------------------------------------------------------------- Layer
+    layers: [],
+    activeLayerId: null,
+    basemapVisible: true,
+    hierarchyVisibility: {},
+
+    addLayer: (layer) => addWithHistory(layer),
+
+    removeLayer: (id) => {
+      const layer = get().layers.find((l) => l.id === id);
+      if (!layer) return;
+      const index = detachLayer(id);
+      record(
+        `Hapus layer: ${layer.name}`,
+        () => insertLayer(layer, index),
+        () => void detachLayer(id),
+      );
+    },
+
+    moveLayer: (id, delta) => {
+      if (!swapLayer(id, delta)) return;
+      const nama = get().layers.find((l) => l.id === id)?.name ?? '';
+      record(
+        `Ubah urutan layer: ${nama}`,
+        () => void swapLayer(id, (-delta) as -1 | 1),
+        () => void swapLayer(id, delta),
+      );
+    },
+
+    setLayerVisible: (id, visible) => {
+      const layer = get().layers.find((l) => l.id === id);
+      if (!layer || layer.visible === visible) return;
+      setVisibleRaw(id, visible);
+      record(
+        `${visible ? 'Tampilkan' : 'Sembunyikan'} layer: ${layer.name}`,
+        () => setVisibleRaw(id, !visible),
+        () => setVisibleRaw(id, visible),
+      );
+    },
+
+    // Slider mengubah nilai terus-menerus, jadi tidak dicatat ke riwayat.
+    setLayerOpacity: (id, opacity) => patchLayer(id, { opacity: Math.min(1, Math.max(0, opacity)) }),
+
+    setLayerStyle: (id, patch) =>
+          set((s) => ({
+            layers: s.layers.map((l) =>
+              l.id === id && l.kind === 'vector-import' ? { ...l, style: { ...l.style, ...patch } } : l,
+            ),
+          })),
+
+    updateLayerGeojson: (id, geojson, actionLabel = 'Edit Geometri') => {
+          const prev = get().layers.find((l) => l.id === id);
+          if (!prev || prev.kind !== 'vector-import') return;
+          const prevGeojson = prev.geojson;
+          const applyFc = (fc: GeoJsonFeatureCollection) =>
+            set((s) => ({
+              layers: s.layers.map((l) =>
+                l.id === id && l.kind === 'vector-import'
+                  ? {
+                      ...l,
+                      geojson: fc,
+                      featureCount: fc.features.length,
+                      bbox4326: bboxOf(fc),
+                      geomKind: detectGeomKind(fc),
+                    }
+                  : l,
+              ),
+            }));
+
+          applyFc(geojson);
+          record(
+            `${actionLabel}: ${prev.name}`,
+            () => applyFc(prevGeojson),
+            () => applyFc(geojson),
+          );
+        },
+
+        renameLayer: (id, nama) => {
+      const trimmed = nama.trim();
+      if (trimmed) patchLayer(id, { name: trimmed });
+    },
+    setActiveLayer: (id) => set({ activeLayerId: id }),
+    setRasterExtent: (id, extent4326) =>
+      set((s) => ({
+        layers: s.layers.map((l) => (l.id === id && l.kind === 'raster-cog' ? { ...l, extent4326 } : l)),
+      })),
+    setBasemapVisible: (visible) => set({ basemapVisible: visible }),
+    setHierarchyVisible: (key, visible) =>
+      set((s) => ({ hierarchyVisibility: { ...s.hierarchyVisibility, [key]: visible } })),
+
+    // ---------------------------------------------------------------- Impor
+    importWizard: emptyWizard(),
+    cogJobs: [],
+
+    importFiles: async (files, ortho) => {
+      const { groups, ditolak } = kelompokkanBerkas(files);
+      ditolak.forEach((d) => notify(`${d.nama}: ${d.alasan}`, 'error'));
+      if (groups.length === 0) return;
+
+      const w = get().importWizard;
+      const sibuk = BUSY_STEPS.has(w.step);
+      patchWizard({
+        open: true,
+        queue: [...w.queue, ...groups],
+        ortho: sibuk ? w.ortho : (ortho ?? null),
+      });
+      if (!sibuk) await nextImport(); // bila sibuk, dataset ini diproses setelah yang sekarang
+    },
+
+    confirmImportCrs: async (input, jenis) => {
+      const w = get().importWizard;
+      if (!w.inspeksi || w.step === 'importing') return;
+      const crs = normalizeEpsg(input);
+      if (!crs) {
+        patchWizard({ error: `Kode CRS tidak valid: "${input}". Contoh: 32748 atau EPSG:32748.` });
+        return;
+      }
+      patchWizard({ step: 'importing', error: null });
+      try {
+        const insp = await geoApi.konfirmasiCrs(w.inspeksi.file_id, crs);
+        patchWizard({ inspeksi: insp });
+        await runImport(insp, crs, jenis, true);
+      } catch (e) {
+        patchWizard({ step: 'confirm-crs', error: errorMessage(e) });
+      }
+    },
+
+    skipCurrentImport: async () => {
+      patchWizard({ step: 'idle', current: null, inspeksi: null, error: null, masalah: [] });
+      await nextImport();
+    },
+
+    closeImportWizard: () => set({ importWizard: emptyWizard() }),
+
+    dismissCogJob: (jobId) => {
+      pollers.get(jobId)?.abort();
+      pollers.delete(jobId);
+      set((s) => ({ cogJobs: s.cogJobs.filter((j) => j.jobId !== jobId) }));
+    },
+
+    // ---------------------------------------------------------------- G4 dan G5
+    measure: { busy: false, error: null, result: null },
+
+    measureGeometry: async (geometri, label) => {
+      const mySeq = ++measureSeq;
+      set((s) => ({ measure: { ...s.measure, busy: true, error: null } }));
+      try {
+        const hasil = await geoApi.ukur(geometri);
+        if (mySeq !== measureSeq) return; // hasil lama, ada pengukuran yang lebih baru
+        set({ measure: { busy: false, error: null, result: { ...hasil, label, at: Date.now() } } });
+      } catch (e) {
+        if (mySeq !== measureSeq) return;
+        set((s) => ({ measure: { ...s.measure, busy: false, error: errorMessage(e) } }));
+      }
+    },
+
+    clearMeasurement: () => {
+      measureSeq++;
+      set({ measure: { busy: false, error: null, result: null } });
+    },
+
+    exportLayer: async (layerId, format, crs) => {
+      const layer = get().layers.find((l) => l.id === layerId);
+      if (!layer || layer.kind !== 'vector-import') {
+        notify('Ekspor hanya tersedia untuk layer vektor hasil impor.', 'error');
+        return false;
+      }
+      const code = normalizeEpsg(crs);
+      if (!code) {
+        notify(`Kode CRS tujuan tidak valid: "${crs}".`, 'error');
+        return false;
+      }
+      try {
+        const { blob, catatan } = await geoApi.ekspor(layer.fileId, format, code);
+        unduhBlob(blob, namaBerkasEkspor(layer.name, format, code));
+        notify(catatan ? `Ekspor selesai. Catatan: ${catatan}` : 'Ekspor selesai.', 'success');
+        return true;
+      } catch (e) {
+        notify(`Ekspor gagal: ${errorMessage(e)}`, 'error');
+        return false;
+      }
+    },
+
+    // ---------------------------------------------------------------- Riwayat
+    undoStack: [],
+    redoStack: [],
+
+    undo: () => {
+      const entry = get().undoStack.at(-1);
+      if (!entry) return notify('Tidak ada aksi untuk di-Undo.');
+      set((s) => ({ undoStack: s.undoStack.slice(0, -1) }));
+      try {
+        entry.undo();
+        set((s) => ({ redoStack: [...s.redoStack, entry] }));
+        notify(`Undo: ${entry.label}`);
+      } catch (e) {
+        set((s) => ({ undoStack: [...s.undoStack, entry] }));
+        notify(`Undo gagal: ${errorMessage(e)}`, 'error');
+      }
+    },
+
+    redo: () => {
+      const entry = get().redoStack.at(-1);
+      if (!entry) return notify('Tidak ada aksi untuk di-Redo.');
+      set((s) => ({ redoStack: s.redoStack.slice(0, -1) }));
+      try {
+        entry.redo();
+        set((s) => ({ undoStack: [...s.undoStack, entry] }));
+        notify(`Redo: ${entry.label}`);
+      } catch (e) {
+        set((s) => ({ redoStack: [...s.redoStack, entry] }));
+        notify(`Redo gagal: ${errorMessage(e)}`, 'error');
+      }
+    },
+
+    // ---------------------------------------------------------------- Akun
+    user: null,
+    authStatus: 'unknown',
+
+    hydrateSession: async () => {
+      if (!getToken()) {
+        set({ user: null, authStatus: 'anon' });
+        return;
+      }
+      try {
+        const user = await authApi.me();
+        set({ user, authStatus: 'authed' });
+        void get().loadEstates();
+      } catch {
+        setToken(null);
+        set({ user: null, authStatus: 'anon' });
+      }
+    },
+
+    login: async (username, password) => {
+      const user = await authApi.login(username.trim(), password); // galat dilempar ke formulir
+      set({ user, authStatus: 'authed' });
+      void get().loadEstates();
+    },
+
+    registerAndLogin: async (payload) => {
+      await authApi.register({ ...payload, username: payload.username.trim(), full_name: payload.full_name.trim() });
+      await get().login(payload.username, payload.password);
+    },
+
+    logout: () => {
+      authApi.logout();
+      get().stopEditing();
+      set({
+        user: null,
+        authStatus: 'anon',
+        estates: [],
+        estatesStatus: 'idle',
+        estatesError: null,
+        selectedEstateId: null,
+      });
+    },
+
+    // ---------------------------------------------------------------- Hierarki
+    estates: [],
+    estatesStatus: 'idle',
+    estatesError: null,
+    selectedEstateId: null,
+
+    loadEstates: async () => {
+      set({ estatesStatus: 'loading', estatesError: null });
+      try {
+        const estates = await kebunApi.listEstates();
+        set((s) => ({
+          estates,
+          estatesStatus: 'ready',
+          selectedEstateId:
+            s.selectedEstateId !== null && estates.some((e) => e.id === s.selectedEstateId)
+              ? s.selectedEstateId
+              : (estates[0]?.id ?? null),
+        }));
+      } catch (e) {
+        set({ estatesStatus: 'error', estatesError: errorMessage(e) });
+      }
+    },
+
+    selectEstate: (id) => set({ selectedEstateId: id }),
+
+    applyEstateCrs: async () => {
+      const { estates, selectedEstateId } = get();
+      const estate = estates.find((e) => e.id === selectedEstateId);
+      if (!estate) return false;
+      return get().setDataFrameCrs(`EPSG:${estate.default_utm_epsg}`);
+    },
+
+    // ---------------------------------------------------------------- UI
+    toasts: [],
+    notify,
+    dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+  };
+});
+
+/**
+ * Panggil sekali dari WebGISPage: mendaftarkan proyeksi, memulihkan sesi login, dan
+ * mendengarkan sesi habis (401). Mengembalikan fungsi pembersih untuk useEffect.
+ */
+export function initGisStore(): () => void {
+  initProjections();
+  const onUnauthorized = () => {
+    if (useGisStore.getState().user) {
+      useGisStore.getState().logout();
+      useGisStore.getState().notify('Sesi berakhir. Silakan masuk kembali.', 'error');
+    }
+  };
+  window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  void useGisStore.getState().hydrateSession();
+  return () => {
+    window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    pollers.forEach((ac) => ac.abort());
+    pollers.clear();
+  };
+}
+
+// Selector kecil agar komponen tidak mengulang logika.
+export const selectCanEdit = (s: GisState) => canEditBoundaries(s.user);
+export const selectActiveLayer = (s: GisState) => s.layers.find((l) => l.id === s.activeLayerId);

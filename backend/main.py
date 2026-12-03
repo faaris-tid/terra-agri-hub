@@ -6,6 +6,7 @@ import shutil
 import sys
 import uuid
 from typing import Literal
+from app.main import app  # noqa: F401
 
 # Sambungkan path ke folder geoprocessing/src agar paket terra_geo bisa diimpor
 ROOT_DIR = Path(__file__).resolve().parent.parent

@@ -14,6 +14,7 @@ import GeoJSON from "ol/format/GeoJSON";
 import WebGLTileLayer from "ol/layer/WebGLTile";
 import GeoTIFFSource from "ol/source/GeoTIFF";
 import { Style, Fill, Stroke } from "ol/style";
+import Geometry from "ol/geom/Geometry";
 
 // --- BAGIAN 1: KONEKSI API BACKEND (FASTAPI) ---
 const API_URL = "http://127.0.0.1:8000/api/geo";
@@ -172,9 +173,10 @@ map.on("pointermove", (evt) => {
 map.on("singleclick", async (evt) => {
   map.forEachFeatureAtPixel(evt.pixel, async (feature) => {
     const geom = feature.getGeometry();
-    if (!geom) return;
+    if (!(geom instanceof Geometry)) return;
 
-    const geom4326 = geom.clone().transform(map.getView().getProjection(), "EPSG:4326");
+    const geom4326 = geom.clone();
+    geom4326.transform(map.getView().getProjection(), "EPSG:4326");
     const geojsonGeom = new GeoJSON().writeGeometryObject(geom4326);
 
     try {
