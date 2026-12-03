@@ -13,6 +13,12 @@
     <!-- Leaflet CSS & JS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- Spatial Parsers (Shapefile .zip, KML, GeoTIFF/COG Pyramid, Proj4js) -->
+    <script src="https://unpkg.com/shpjs@latest/dist/shp.js"></script>
+    <script src="https://unpkg.com/@tmcw/togeojson@5.8.1/dist/togeojson.umd.js"></script>
+    <script src="https://unpkg.com/georaster@1.6.0/dist/georaster.browser.bundle.min.js"></script>
+    <script src="https://unpkg.com/georaster-layer-for-leaflet@3.10.0/dist/georaster-layer-for-leaflet.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.11.0/proj4.js"></script>
 
     <script>
         tailwind.config = {
@@ -24,24 +30,13 @@
                     },
                     colors: {
                         slate: {
-                            50: '#f8fafc',
-                            100: '#f1f5f9',
-                            200: '#e2e8f0',
-                            300: '#cbd5e1',
-                            400: '#94a3b8',
-                            500: '#64748b',
-                            600: '#475569',
-                            700: '#334155',
-                            800: '#1e293b',
-                            900: '#0f172a',
+                            50: '#f8fafc', 100: '#f1f5f9', 200: '#e2e8f0', 300: '#cbd5e1',
+                            400: '#94a3b8', 500: '#64748b', 600: '#475569', 700: '#334155',
+                            800: '#1e293b', 900: '#0f172a',
                         },
                         brand: {
-                            50: '#eff6ff',
-                            100: '#dbeafe',
-                            200: '#bfdbfe',
-                            500: '#3b82f6',
-                            600: '#2563eb',
-                            700: '#1d4ed8',
+                            50: '#eff6ff', 100: '#dbeafe', 200: '#bfdbfe',
+                            500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8',
                         }
                     },
                     boxShadow: {
@@ -55,94 +50,44 @@
     </script>
 
     <style>
-        /* Custom GIS Scrollbars & Map Tweaks */
-        * {
-            box-sizing: border-box;
-        }
-        body {
-            background-color: #f1f5f9;
-            color: #1e293b;
-            user-select: none;
-            overflow: hidden;
-        }
-        ::-webkit-scrollbar {
-            width: 6px;
-            height: 6px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #f1f5f9;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 9999px;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
-        }
+        * { box-sizing: border-box; }
+        body { background-color: #f1f5f9; color: #1e293b; user-select: none; overflow: hidden; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
-        /* Leaflet Overrides for Light Enterprise Theme */
-        .leaflet-container {
-            background-color: #e2e8f0 !important;
-            font-family: 'Inter', sans-serif !important;
-        }
+        .leaflet-container { background-color: #e2e8f0 !important; font-family: 'Inter', sans-serif !important; }
         .leaflet-control-attribution {
-            background: rgba(255, 255, 255, 0.85) !important;
-            backdrop-filter: blur(4px);
-            color: #475569 !important;
-            font-size: 10px !important;
-            border-top-left-radius: 6px !important;
-            padding: 2px 8px !important;
+            background: rgba(255, 255, 255, 0.85) !important; backdrop-filter: blur(4px);
+            color: #475569 !important; font-size: 10px !important; border-top-left-radius: 6px !important; padding: 2px 8px !important;
         }
         .leaflet-popup-content-wrapper {
-            border-radius: 10px !important;
-            box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.15) !important;
-            border: 1px solid #cbd5e1;
+            border-radius: 10px !important; box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.15) !important; border: 1px solid #cbd5e1;
         }
-        .leaflet-popup-tip {
-            background: #ffffff !important;
-        }
+        .leaflet-popup-tip { background: #ffffff !important; }
 
-        /* Cursor States for Map Tools */
         .cursor-pan .leaflet-grab { cursor: grab !important; }
         .cursor-pan .leaflet-dragging .leaflet-grab { cursor: grabbing !important; }
-        .cursor-crosshair .leaflet-grab,
-        .cursor-crosshair .leaflet-container { cursor: crosshair !important; }
+        .cursor-crosshair .leaflet-grab, .cursor-crosshair .leaflet-container { cursor: crosshair !important; }
         .cursor-zoom-in .leaflet-grab { cursor: zoom-in !important; }
         .cursor-zoom-out .leaflet-grab { cursor: zoom-out !important; }
         .cursor-select .leaflet-grab { cursor: cell !important; }
 
-        /* Tool Button Micro-interactions */
-        .ribbon-btn {
-            transition: all 0.14s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-        .ribbon-btn:hover:not(:disabled) {
-            background-color: #e2e8f0;
-            border-color: #cbd5e1;
-        }
+        .ribbon-btn { transition: all 0.14s cubic-bezier(0.16, 1, 0.3, 1); }
+        .ribbon-btn:hover:not(:disabled) { background-color: #e2e8f0; border-color: #cbd5e1; }
         .ribbon-btn.active {
-            background-color: #dbeafe;
-            border-color: #93c5fd;
-            color: #1d4ed8;
+            background-color: #dbeafe; border-color: #93c5fd; color: #1d4ed8;
             box-shadow: inset 0 1px 2px rgba(37, 99, 235, 0.12);
         }
-        .ribbon-btn.active-emerald {
-            background-color: #d1fae5;
-            border-color: #6ee7b7;
-            color: #065f46;
-        }
-        .ribbon-btn:disabled {
-            opacity: 0.42;
-            cursor: not-allowed;
-        }
+        .ribbon-btn.active-emerald { background-color: #d1fae5; border-color: #6ee7b7; color: #065f46; }
+        .ribbon-btn:disabled { opacity: 0.42; cursor: not-allowed; }
 
-        /* Pulse animation for active editor badge */
         @keyframes pulse-dot {
             0%, 100% { opacity: 1; transform: scale(1); }
             50% { opacity: 0.5; transform: scale(1.25); }
         }
-        .animate-pulse-dot {
-            animation: pulse-dot 2s infinite ease-in-out;
-        }
+        .animate-pulse-dot { animation: pulse-dot 2s infinite ease-in-out; }
     </style>
 </head>
 <body class="h-screen w-screen flex flex-col text-xs antialiased">
@@ -151,7 +96,6 @@
     <!-- 1. TITLE BAR & QUICK ACCESS TOOLBAR (Bagian 26-31)                    -->
     <!-- ===================================================================== -->
     <header class="h-10 bg-white border-b border-slate-300 px-3 flex items-center justify-between shrink-0 z-30">
-        <!-- Left: Logo, Brand & Quick Access Toolbar (26 - 31) -->
         <div class="flex items-center gap-3">
             <!-- Brand Logo -->
             <div class="flex items-center gap-2 pr-2 border-r border-slate-200">
@@ -168,80 +112,57 @@
                 </div>
             </div>
 
-            <!-- Quick Access Icons (26: New, 27: Browse, 28: Save, 29: Undo, 30: Redo, 31: History) -->
+            <!-- Quick Access Icons (26-31) -->
             <div class="flex items-center gap-1 bg-slate-100/90 p-1 rounded-lg border border-slate-200/80 relative">
-                <!-- 26: New Project -->
                 <button id="qa-new" onclick="handleQuickAction('new')" title="[26] New Project (Ctrl+N)" class="p-1.5 rounded-md hover:bg-white hover:shadow-xs text-slate-700 hover:text-blue-600 transition flex items-center justify-center">
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                        <polyline points="14 2 14 8 20 8"/>
-                        <line x1="12" y1="18" x2="12" y2="12" stroke="#16a34a" stroke-width="2.2"/>
-                        <line x1="9" y1="15" x2="15" y2="15" stroke="#16a34a" stroke-width="2.2"/>
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+                        <line x1="12" y1="18" x2="12" y2="12" stroke="#16a34a" stroke-width="2.2"/><line x1="9" y1="15" x2="15" y2="15" stroke="#16a34a" stroke-width="2.2"/>
                     </svg>
                 </button>
-
-                <!-- 27: Browse Project -->
                 <button id="qa-browse" onclick="handleQuickAction('browse')" title="[27] Browse Project (Ctrl+O)" class="p-1.5 rounded-md hover:bg-white hover:shadow-xs text-slate-700 hover:text-amber-600 transition flex items-center justify-center">
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" fill="#fef3c7" stroke="#d97706"/>
                     </svg>
                 </button>
-
-                <!-- 28: Save Project -->
                 <button id="qa-save" onclick="handleQuickAction('save')" title="[28] Save Project (Ctrl+S)" class="p-1.5 rounded-md hover:bg-white hover:shadow-xs text-slate-700 hover:text-blue-600 transition flex items-center justify-center">
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" fill="#dbeafe" stroke="#2563eb"/>
-                        <polyline points="17 21 17 13 7 13 7 21" fill="#ffffff" stroke="#2563eb"/>
-                        <polyline points="7 3 7 8 15 8" stroke="#2563eb"/>
+                        <polyline points="17 21 17 13 7 13 7 21" fill="#ffffff" stroke="#2563eb"/><polyline points="7 3 7 8 15 8" stroke="#2563eb"/>
                     </svg>
                 </button>
-
                 <div class="h-4 w-[1px] bg-slate-300 mx-0.5"></div>
-
-                <!-- 29: Undo -->
                 <button id="qa-undo" onclick="triggerUndo()" title="[29] Undo (Ctrl+Z)" class="p-1.5 rounded-md hover:bg-white hover:shadow-xs text-slate-700 hover:text-blue-600 disabled:opacity-40 transition flex items-center justify-center">
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M3 7v6h6"/>
-                        <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
+                        <path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
                     </svg>
                 </button>
-
-                <!-- 30: Redo -->
                 <button id="qa-redo" onclick="triggerRedo()" title="[30] Redo (Ctrl+Y)" class="p-1.5 rounded-md hover:bg-white hover:shadow-xs text-slate-700 hover:text-blue-600 disabled:opacity-40 transition flex items-center justify-center">
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M21 7v6h-6"/>
-                        <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/>
+                        <path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/>
                     </svg>
                 </button>
-
-                <!-- 31: History Undo/Redo Dropdown -->
                 <div class="relative">
                     <button id="qa-history-btn" onclick="toggleDropdown('history-dropdown')" title="[31] History Undo / Redo" class="p-1.5 rounded-md hover:bg-white hover:shadow-xs text-slate-700 hover:text-blue-600 transition flex items-center gap-0.5">
                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
-                            <path d="M3 3v5h5"/>
-                            <path d="M12 7v5l4 2"/>
+                            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>
                         </svg>
                         <svg class="w-2.5 h-2.5 text-slate-500" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
                     </button>
-
-                    <!-- History Dropdown Panel -->
                     <div id="history-dropdown" class="hidden absolute left-0 mt-1.5 w-64 bg-white rounded-xl shadow-float border border-slate-200 py-2 z-50">
                         <div class="px-3 py-1.5 border-b border-slate-100 flex items-center justify-between">
                             <span class="font-semibold text-slate-800 text-[11px] uppercase tracking-wider">Riwayat Aksi (History)</span>
                             <span id="history-count" class="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-full font-mono">4</span>
                         </div>
-                        <ul id="history-list" class="max-h-48 overflow-y-auto divide-y divide-slate-50 text-xs">
-                            <!-- Populated via JS -->
-                        </ul>
+                        <ul id="history-list" class="max-h-48 overflow-y-auto divide-y divide-slate-50 text-xs"></ul>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Center: Active Project Title & Status Indicator -->
+        <!-- Center: Active Project Title -->
         <div class="hidden md:flex items-center gap-2 bg-slate-100/80 px-3 py-1 rounded-full border border-slate-200/90">
-            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse-dot" title="Project Aktif & Tersinkronisasi"></span>
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse-dot" title="Project Aktif"></span>
             <span id="project-title-display" class="font-semibold text-slate-700">TDAHUB_Jabodetabek_Spatial.tdap</span>
             <span class="text-slate-400">•</span>
             <span id="project-save-status" class="text-[11px] text-slate-500">Tersimpan</span>
@@ -263,7 +184,6 @@
     <!-- 2. RIBBON NAVIGATION TABS & TOOLBAR (Bagian 1-24)                     -->
     <!-- ===================================================================== -->
     <section class="bg-white border-b border-slate-300 shadow-ribbon shrink-0 z-20">
-        <!-- Ribbon Tabs Row -->
         <div class="flex items-center justify-between px-3 pt-1 border-b border-slate-200 bg-slate-50/70 overflow-x-auto">
             <div class="flex items-center gap-1" id="ribbon-tabs">
                 <button onclick="switchRibbonTab('Project')" data-tab="Project" class="ribbon-tab px-3 py-1.5 rounded-t-lg font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 transition">Project</button>
@@ -278,7 +198,6 @@
                 <button onclick="switchRibbonTab('Settings')" data-tab="Settings" class="ribbon-tab px-3 py-1.5 rounded-t-lg font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 transition">Settings</button>
             </div>
 
-            <!-- Active Tool Pill Indicator -->
             <div class="hidden lg:flex items-center gap-2 pb-1">
                 <span class="text-[11px] text-slate-500">Tool Aktif:</span>
                 <span id="active-tool-badge" class="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 font-semibold text-[11px]">Pan / Geser</span>
@@ -287,70 +206,46 @@
 
         <!-- Ribbon Content: Tab 'Home' (Bagian 1 - 24) -->
         <div id="ribbon-panel-Home" class="px-2.5 py-2 flex items-stretch gap-2 overflow-x-auto bg-white">
-
-            <!-- =============================================================== -->
-            <!-- GRUP 1: NAVIGATE (1: Zoom In, 2: Zoom Out, 3: Pan, 4: Full Extent, 5: Fixed Zoom In, 6: Fixed Zoom Out) -->
-            <!-- =============================================================== -->
+            <!-- GRUP 1: NAVIGATE (1-6) -->
             <div class="flex flex-col justify-between bg-slate-50/70 border border-slate-200/80 rounded-xl px-2 py-1.5 shrink-0">
                 <div class="flex items-center gap-1">
-                    <!-- 1: Zoom In -->
-                    <button id="tool-zoom-in" onclick="setMapTool('zoom-in')" title="[1] Zoom In Interaktif (Klik atau Drag kotak di peta)" class="ribbon-btn flex flex-col items-center justify-center px-2 py-1.5 rounded-lg border border-transparent min-w-[50px]">
+                    <button id="tool-zoom-in" onclick="setMapTool('zoom-in')" title="[1] Zoom In Interaktif" class="ribbon-btn flex flex-col items-center justify-center px-2 py-1.5 rounded-lg border border-transparent min-w-[50px]">
                         <svg class="w-5 h-5 text-blue-600 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <circle cx="11" cy="11" r="7" fill="#eff6ff"/>
-                            <line x1="21" y1="21" x2="16.65" y2="16.65" stroke-width="2.3"/>
-                            <line x1="11" y1="8" x2="11" y2="14" stroke="#1d4ed8" stroke-width="2.2"/>
-                            <line x1="8" y1="11" x2="14" y2="11" stroke="#1d4ed8" stroke-width="2.2"/>
+                            <circle cx="11" cy="11" r="7" fill="#eff6ff"/><line x1="21" y1="21" x2="16.65" y2="16.65" stroke-width="2.3"/>
+                            <line x1="11" y1="8" x2="11" y2="14" stroke="#1d4ed8" stroke-width="2.2"/><line x1="8" y1="11" x2="14" y2="11" stroke="#1d4ed8" stroke-width="2.2"/>
                         </svg>
                         <span class="text-[10px] font-medium leading-tight">Zoom In</span>
                     </button>
-
-                    <!-- 2: Zoom Out -->
-                    <button id="tool-zoom-out" onclick="setMapTool('zoom-out')" title="[2] Zoom Out Interaktif (Klik pada peta)" class="ribbon-btn flex flex-col items-center justify-center px-2 py-1.5 rounded-lg border border-transparent min-w-[52px]">
+                    <button id="tool-zoom-out" onclick="setMapTool('zoom-out')" title="[2] Zoom Out Interaktif" class="ribbon-btn flex flex-col items-center justify-center px-2 py-1.5 rounded-lg border border-transparent min-w-[52px]">
                         <svg class="w-5 h-5 text-blue-600 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <circle cx="11" cy="11" r="7" fill="#eff6ff"/>
-                            <line x1="21" y1="21" x2="16.65" y2="16.65" stroke-width="2.3"/>
+                            <circle cx="11" cy="11" r="7" fill="#eff6ff"/><line x1="21" y1="21" x2="16.65" y2="16.65" stroke-width="2.3"/>
                             <line x1="8" y1="11" x2="14" y2="11" stroke="#1d4ed8" stroke-width="2.2"/>
                         </svg>
                         <span class="text-[10px] font-medium leading-tight">Zoom Out</span>
                     </button>
-
-                    <!-- 3: Pan / Geser -->
                     <button id="tool-pan" onclick="setMapTool('pan')" title="[3] Pan / Geser Peta" class="ribbon-btn active flex flex-col items-center justify-center px-2.5 py-1.5 rounded-lg border border-transparent min-w-[46px]">
                         <svg class="w-5 h-5 text-blue-600 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/>
-                            <path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/>
-                            <path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/>
-                            <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>
+                            <path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/>
+                            <path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>
                         </svg>
                         <span class="text-[10px] font-medium leading-tight">Pan</span>
                     </button>
-
-                    <!-- 4: Full Extent -->
                     <button id="tool-full-extent" onclick="zoomFullExtent()" title="[4] Full Extent — Zoom ke semua layer aktif" class="ribbon-btn flex flex-col items-center justify-center px-2 py-1.5 rounded-lg border border-transparent min-w-[56px]">
                         <svg class="w-5 h-5 text-emerald-600 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <circle cx="12" cy="12" r="9" fill="#ecfdf5"/>
-                            <path d="M3.6 9h16.8M3.6 15h16.8"/>
-                            <path d="M12 3a14 14 0 0 0 0 18M12 3a14 14 0 0 1 0 18"/>
+                            <circle cx="12" cy="12" r="9" fill="#ecfdf5"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a14 14 0 0 0 0 18M12 3a14 14 0 0 1 0 18"/>
                         </svg>
                         <span class="text-[10px] font-medium leading-tight">Full Extent</span>
                     </button>
-
-                    <!-- Stacked Fixed Zoom In (5) & Fixed Zoom Out (6) -->
                     <div class="flex flex-col gap-1 pl-1 border-l border-slate-200">
-                        <!-- 5: Fixed Zoom In -->
                         <button onclick="fixedZoom(1)" title="[5] Fixed Zoom In (+1 Level)" class="ribbon-btn flex items-center gap-1.5 px-2 py-1 rounded-md border border-transparent text-left">
                             <svg class="w-3.5 h-3.5 text-slate-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                                <polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/>
-                                <line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>
+                                <polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>
                             </svg>
                             <span class="text-[10px] font-medium text-slate-700 whitespace-nowrap">Fixed In</span>
                         </button>
-
-                        <!-- 6: Fixed Zoom Out -->
                         <button onclick="fixedZoom(-1)" title="[6] Fixed Zoom Out (-1 Level)" class="ribbon-btn flex items-center gap-1.5 px-2 py-1 rounded-md border border-transparent text-left">
                             <svg class="w-3.5 h-3.5 text-slate-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                                <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/>
-                                <line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
+                                <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
                             </svg>
                             <span class="text-[10px] font-medium text-slate-700 whitespace-nowrap">Fixed Out</span>
                         </button>
@@ -359,18 +254,14 @@
                 <div class="text-center text-[10px] font-semibold text-slate-400 tracking-wide mt-1">Navigate</div>
             </div>
 
-            <!-- =============================================================== -->
-            <!-- GRUP 2: SELECTION & INSPECT (7: Select Dropdown, 8: Unselect, 9: Ruler, 10: Find XY) -->
-            <!-- =============================================================== -->
+            <!-- GRUP 2: SELECTION & INSPECT (7-10) -->
             <div class="flex flex-col justify-between bg-slate-50/70 border border-slate-200/80 rounded-xl px-2 py-1.5 shrink-0">
                 <div class="flex items-center gap-1">
-                    <!-- 7: Select with Dropdown (Rectangle / Polygon) -->
                     <div class="relative">
                         <div class="flex items-stretch">
                             <button id="tool-select" onclick="setMapTool(state.selectMode)" title="[7] Select Features" class="ribbon-btn flex flex-col items-center justify-center px-2 py-1.5 rounded-l-lg border border-transparent min-w-[48px]">
                                 <svg class="w-5 h-5 text-blue-600 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <rect x="3" y="3" width="12" height="12" rx="1.5" stroke-dasharray="3 2" fill="#dbeafe"/>
-                                    <path d="M13 13l7 3.5-3 1.2-1.2 3L13 13z" fill="#2563eb" stroke="#1e40af"/>
+                                    <rect x="3" y="3" width="12" height="12" rx="1.5" stroke-dasharray="3 2" fill="#dbeafe"/><path d="M13 13l7 3.5-3 1.2-1.2 3L13 13z" fill="#2563eb" stroke="#1e40af"/>
                                 </svg>
                                 <span id="select-tool-label" class="text-[10px] font-medium leading-tight">Select</span>
                             </button>
@@ -378,8 +269,6 @@
                                 <svg class="w-3 h-3 text-slate-600" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
                             </button>
                         </div>
-
-                        <!-- Select Mode Dropdown -->
                         <div id="select-mode-dropdown" class="hidden absolute left-0 mt-1.5 w-48 bg-white rounded-xl shadow-float border border-slate-200 py-1.5 z-50">
                             <button onclick="chooseSelectMode('select-rect', 'Select Rect')" class="w-full px-3 py-1.5 text-left hover:bg-blue-50 flex items-center gap-2 text-slate-700 font-medium">
                                 <svg class="w-4 h-4 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="3 2"/></svg>
@@ -392,18 +281,14 @@
                         </div>
                     </div>
 
-                    <!-- 8: Unselection / Clear Selection -->
                     <button id="tool-unselect" onclick="clearSelection()" title="[8] Unselect / Clear Selection" class="ribbon-btn flex flex-col items-center justify-center px-2 py-1.5 rounded-lg border border-transparent min-w-[50px]">
                         <svg class="w-5 h-5 text-slate-600 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <rect x="3" y="3" width="14" height="14" rx="2" stroke="#94a3b8"/>
-                            <line x1="15" y1="15" x2="21" y2="21" stroke="#ef4444" stroke-width="2.2"/>
-                            <line x1="21" y1="15" x2="15" y2="21" stroke="#ef4444" stroke-width="2.2"/>
+                            <rect x="3" y="3" width="14" height="14" rx="2" stroke="#94a3b8"/><line x1="15" y1="15" x2="21" y2="21" stroke="#ef4444" stroke-width="2.2"/><line x1="21" y1="15" x2="15" y2="21" stroke="#ef4444" stroke-width="2.2"/>
                         </svg>
                         <span class="text-[10px] font-medium leading-tight">Unselect</span>
                     </button>
 
-                    <!-- 9: Ruler / Measure -->
-                    <button id="tool-ruler" onclick="setMapTool('ruler')" title="[9] Ruler / Ukur Jarak & Luas Interaktif" class="ribbon-btn flex flex-col items-center justify-center px-2 py-1.5 rounded-lg border border-transparent min-w-[48px]">
+                    <button id="tool-ruler" onclick="setMapTool('ruler')" title="[9] Ruler / Ukur Jarak" class="ribbon-btn flex flex-col items-center justify-center px-2 py-1.5 rounded-lg border border-transparent min-w-[48px]">
                         <svg class="w-5 h-5 text-amber-600 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M21.3 8.7 8.7 21.3c-1 1-2.5 1-3.4 0l-2.6-2.6c-1-1-1-2.5 0-3.4L15.3 2.7c1-1 2.5-1 3.4 0l2.6 2.6c1 1 1 2.5 0 3.4Z" fill="#fef3c7"/>
                             <path d="m7.5 10.5 2 2M10.5 7.5l2 2M13.5 4.5l2 2M4.5 13.5l2 2"/>
@@ -411,20 +296,16 @@
                         <span class="text-[10px] font-medium leading-tight">Ruler</span>
                     </button>
 
-                    <!-- 10: Find Coordinate (XY) -->
                     <div class="relative">
-                        <button id="tool-find-xy" onclick="toggleDropdown('find-xy-popover')" title="[10] Find Coordinate (Cari & Lompat ke Koordinat XY)" class="ribbon-btn flex flex-col items-center justify-center px-2 py-1.5 rounded-lg border border-transparent min-w-[52px]">
+                        <button id="tool-find-xy" onclick="toggleDropdown('find-xy-popover')" title="[10] Find Coordinate (XY)" class="ribbon-btn flex flex-col items-center justify-center px-2 py-1.5 rounded-lg border border-transparent min-w-[52px]">
                             <svg class="w-5 h-5 text-blue-600 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <circle cx="12" cy="10" r="6" fill="#eff6ff"/>
-                                <circle cx="12" cy="10" r="2" fill="#2563eb"/>
-                                <line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="15" x2="12" y2="18"/>
-                                <line x1="4" y1="10" x2="7" y2="10"/><line x1="17" y1="10" x2="20" y2="10"/>
+                                <circle cx="12" cy="10" r="6" fill="#eff6ff"/><circle cx="12" cy="10" r="2" fill="#2563eb"/>
+                                <line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="15" x2="12" y2="18"/><line x1="4" y1="10" x2="7" y2="10"/><line x1="17" y1="10" x2="20" y2="10"/>
                                 <text x="6.5" y="23" font-size="6.5" font-weight="700" fill="#1d4ed8" stroke="none" font-family="Inter">XY</text>
                             </svg>
                             <span class="text-[10px] font-medium leading-tight">Find XY</span>
                         </button>
 
-                        <!-- Find Coordinate Popover -->
                         <div id="find-xy-popover" class="hidden absolute left-0 mt-1.5 w-72 bg-white rounded-xl shadow-float border border-slate-200 p-3 z-50">
                             <div class="flex items-center justify-between mb-2">
                                 <span class="font-semibold text-slate-800 text-xs">Cari Koordinat (Find XY)</span>
@@ -433,19 +314,19 @@
                             <div class="space-y-2">
                                 <div>
                                     <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Format Input</label>
-                                    <select id="xy-format" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-700 focus:outline-none focus:border-blue-500">
+                                    <select id="xy-format" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-700">
                                         <option value="dd">Decimal Degrees (Lat, Lon)</option>
-                                        <option value="utm">UTM Zone 48S (Easting, Northing)</option>
+                                        <option value="utm">Projected Active CRS (Easting, Northing)</option>
                                     </select>
                                 </div>
                                 <div class="grid grid-cols-2 gap-2">
                                     <div>
                                         <label id="xy-label-1" class="block text-[10px] font-medium text-slate-600 mb-0.5">Latitude (Y)</label>
-                                        <input id="xy-input-lat" type="number" step="any" value="-6.2088" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 font-mono text-xs focus:outline-none focus:border-blue-500">
+                                        <input id="xy-input-lat" type="number" step="any" value="-6.2088" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 font-mono text-xs">
                                     </div>
                                     <div>
                                         <label id="xy-label-2" class="block text-[10px] font-medium text-slate-600 mb-0.5">Longitude (X)</label>
-                                        <input id="xy-input-lon" type="number" step="any" value="106.8456" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 font-mono text-xs focus:outline-none focus:border-blue-500">
+                                        <input id="xy-input-lon" type="number" step="any" value="106.8456" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 font-mono text-xs">
                                     </div>
                                 </div>
                                 <div class="flex items-center justify-between pt-1">
@@ -459,54 +340,30 @@
                 <div class="text-center text-[10px] font-semibold text-slate-400 tracking-wide mt-1">Selection & Inspect</div>
             </div>
 
-            <!-- =============================================================== -->
-            <!-- GRUP 3: SNAPPING (Toggle Utama + 11: Point, 12: End, 13: Vertex, 14: Edge) -->
-            <!-- =============================================================== -->
+            <!-- GRUP 3: SNAPPING (11-14) -->
             <div class="flex flex-col justify-between bg-slate-50/70 border border-slate-200/80 rounded-xl px-2.5 py-1.5 shrink-0">
                 <div class="flex items-center gap-1.5 h-full">
-                    <!-- Main Snapping Toggle -->
                     <button id="snap-master-btn" onclick="toggleMasterSnapping()" title="Aktifkan / Nonaktifkan Snapping" class="ribbon-btn active flex flex-col items-center justify-center px-2 py-1.5 rounded-lg border border-transparent">
                         <svg class="w-5 h-5 text-blue-600 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M6 15V9a6 6 0 0 1 12 0v6" stroke-width="2.3"/>
-                            <path d="M6 15h4v4H6zM14 15h4v4h-4z" fill="#dbeafe"/>
+                            <path d="M6 15V9a6 6 0 0 1 12 0v6" stroke-width="2.3"/><path d="M6 15h4v4H6zM14 15h4v4h-4z" fill="#dbeafe"/>
                         </svg>
                         <span id="snap-master-label" class="text-[10px] font-semibold leading-tight">Snap ON</span>
                     </button>
-
-                    <!-- 2x2 Grid for 11: Point Snap, 12: End Snap, 13: Vertex Snap, 14: Edge Snap -->
                     <div class="grid grid-cols-2 gap-1 pl-1 border-l border-slate-200">
-                        <!-- 11: Point Snap -->
-                        <button id="snap-point" onclick="toggleSnapType('point')" title="[11] Point Snap — Tempel ke fitur titik" class="ribbon-btn active flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
-                            <svg class="w-3.5 h-3.5 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                                <circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/>
-                            </svg>
+                        <button id="snap-point" onclick="toggleSnapType('point')" title="[11] Point Snap" class="ribbon-btn active flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
+                            <svg class="w-3.5 h-3.5 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>
                             <span class="text-[10px] font-medium">Point</span>
                         </button>
-
-                        <!-- 12: End Snap -->
-                        <button id="snap-end" onclick="toggleSnapType('end')" title="[12] End Snap — Tempel ke ujung garis" class="ribbon-btn active flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
-                            <svg class="w-3.5 h-3.5 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                                <line x1="4" y1="20" x2="16" y2="8"/>
-                                <rect x="14" y="4" width="6" height="6" fill="#dbeafe"/>
-                            </svg>
+                        <button id="snap-end" onclick="toggleSnapType('end')" title="[12] End Snap" class="ribbon-btn active flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
+                            <svg class="w-3.5 h-3.5 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="4" y1="20" x2="16" y2="8"/><rect x="14" y="4" width="6" height="6" fill="#dbeafe"/></svg>
                             <span class="text-[10px] font-medium">End</span>
                         </button>
-
-                        <!-- 13: Vertex Snap -->
-                        <button id="snap-vertex" onclick="toggleSnapType('vertex')" title="[13] Vertex Snap — Tempel ke simpul vertex" class="ribbon-btn active flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
-                            <svg class="w-3.5 h-3.5 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                                <polyline points="4 18 12 7 20 18"/>
-                                <rect x="9.5" y="4.5" width="5" height="5" fill="#2563eb"/>
-                            </svg>
+                        <button id="snap-vertex" onclick="toggleSnapType('vertex')" title="[13] Vertex Snap" class="ribbon-btn active flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
+                            <svg class="w-3.5 h-3.5 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="4 18 12 7 20 18"/><rect x="9.5" y="4.5" width="5" height="5" fill="#2563eb"/></svg>
                             <span class="text-[10px] font-medium">Vertex</span>
                         </button>
-
-                        <!-- 14: Edge Snap -->
-                        <button id="snap-edge" onclick="toggleSnapType('edge')" title="[14] Edge Snap — Tempel sepanjang segmen garis" class="ribbon-btn flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
-                            <svg class="w-3.5 h-3.5 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                                <line x1="4" y1="19" x2="20" y2="5"/>
-                                <circle cx="12" cy="12" r="3" fill="#ffffff"/>
-                            </svg>
+                        <button id="snap-edge" onclick="toggleSnapType('edge')" title="[14] Edge Snap" class="ribbon-btn flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
+                            <svg class="w-3.5 h-3.5 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="4" y1="19" x2="20" y2="5"/><circle cx="12" cy="12" r="3" fill="#ffffff"/></svg>
                             <span class="text-[10px] font-medium">Edge</span>
                         </button>
                     </div>
@@ -514,18 +371,14 @@
                 <div class="text-center text-[10px] font-semibold text-slate-400 tracking-wide mt-1">Snapping</div>
             </div>
 
-            <!-- =============================================================== -->
-            <!-- GRUP 4: EDITOR TOOLS (15: Editor Dropdown, 16-23: Editing Tools) -->
-            <!-- =============================================================== -->
+            <!-- GRUP 4: EDITOR TOOLS (15-23) -->
             <div class="flex flex-col justify-between bg-slate-50/70 border border-slate-200/80 rounded-xl px-2.5 py-1.5 shrink-0">
                 <div class="flex items-center gap-1.5 h-full">
-                    <!-- 15: Editor Dropdown (Start/Stop Editing + Save Edits) -->
                     <div class="relative">
                         <button id="editor-menu-btn" onclick="toggleDropdown('editor-dropdown')" title="[15] Editor Session & Save Edits" class="ribbon-btn flex flex-col items-center justify-center px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white min-w-[60px]">
                             <div class="relative mb-0.5">
                                 <svg class="w-5 h-5 text-slate-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <path d="M12 20h9"/>
-                                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" fill="#fef3c7" stroke="#d97706"/>
+                                    <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" fill="#fef3c7" stroke="#d97706"/>
                                 </svg>
                                 <span id="editor-status-dot" class="w-2 h-2 rounded-full bg-slate-400 absolute -top-0.5 -right-1 ring-2 ring-white"></span>
                             </div>
@@ -534,8 +387,6 @@
                                 <svg class="w-2.5 h-2.5 text-slate-500" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
                             </div>
                         </button>
-
-                        <!-- Editor Dropdown Menu -->
                         <div id="editor-dropdown" class="hidden absolute left-0 mt-1.5 w-56 bg-white rounded-xl shadow-float border border-slate-200 py-1.5 z-50">
                             <div class="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Sesi Editing Vektor</div>
                             <button id="btn-toggle-editing" onclick="toggleEditingSession()" class="w-full px-3 py-2 text-left hover:bg-emerald-50 flex items-center justify-between text-slate-800 font-medium">
@@ -555,78 +406,37 @@
                         </div>
                     </div>
 
-                    <!-- Vertex & Feature Editing Grid (16 - 23) -->
                     <div class="grid grid-cols-4 gap-1 pl-1.5 border-l border-slate-200">
-                        <!-- 16: Select Mode Editor -->
-                        <button id="edit-tool-select" onclick="setEditorTool('edit-select', 'Select Mode Editor')" disabled title="[16] Select Mode Editor (Pilih fitur untuk diedit)" class="ribbon-btn editor-subtool flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
-                            <svg class="w-3.5 h-3.5 text-slate-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M4 4l7.07 17 2.51-7.39L21 11.07z" fill="#e2e8f0"/>
-                            </svg>
+                        <button id="edit-tool-select" onclick="setEditorTool('edit-select', 'Select Mode Editor')" disabled title="[16] Select Mode Editor" class="ribbon-btn editor-subtool flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
+                            <svg class="w-3.5 h-3.5 text-slate-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l7.07 17 2.51-7.39L21 11.07z" fill="#e2e8f0"/></svg>
                             <span class="text-[10px] font-medium whitespace-nowrap">Edit Select</span>
                         </button>
-
-                        <!-- 17: Select Vertex -->
-                        <button id="edit-tool-vertex" onclick="setEditorTool('edit-vertex', 'Select Vertex')" disabled title="[17] Select Vertex (Pilih & geser simpul)" class="ribbon-btn editor-subtool flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
-                            <svg class="w-3.5 h-3.5 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <polyline points="4 17 11 7 19 15"/>
-                                <rect x="8.5" y="4.5" width="5" height="5" fill="#3b82f6"/>
-                            </svg>
+                        <button id="edit-tool-vertex" onclick="setEditorTool('edit-vertex', 'Select Vertex')" disabled title="[17] Select Vertex" class="ribbon-btn editor-subtool flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
+                            <svg class="w-3.5 h-3.5 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 11 7 19 15"/><rect x="8.5" y="4.5" width="5" height="5" fill="#3b82f6"/></svg>
                             <span class="text-[10px] font-medium whitespace-nowrap">Sel Vertex</span>
                         </button>
-
-                        <!-- 18: Add Vertex -->
-                        <button id="edit-tool-add-vertex" onclick="setEditorTool('add-vertex', 'Add Vertex')" disabled title="[18] Add Vertex (Tambah simpul pada segmen)" class="ribbon-btn editor-subtool flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
-                            <svg class="w-3.5 h-3.5 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <line x1="4" y1="18" x2="18" y2="6"/>
-                                <circle cx="11" cy="12" r="3" fill="#10b981"/>
-                                <path d="M17 14v6M14 17h6" stroke="#059669" stroke-width="2.2"/>
-                            </svg>
+                        <button id="edit-tool-add-vertex" onclick="setEditorTool('add-vertex', 'Add Vertex')" disabled title="[18] Add Vertex" class="ribbon-btn editor-subtool flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
+                            <svg class="w-3.5 h-3.5 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="18" x2="18" y2="6"/><circle cx="11" cy="12" r="3" fill="#10b981"/><path d="M17 14v6M14 17h6" stroke="#059669" stroke-width="2.2"/></svg>
                             <span class="text-[10px] font-medium whitespace-nowrap">Add Vertex</span>
                         </button>
-
-                        <!-- 19: Delete Vertex -->
-                        <button id="edit-tool-del-vertex" onclick="setEditorTool('del-vertex', 'Delete Vertex')" disabled title="[19] Delete Vertex (Hapus simpul terpilih)" class="ribbon-btn editor-subtool flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
-                            <svg class="w-3.5 h-3.5 text-rose-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <line x1="4" y1="18" x2="18" y2="6"/>
-                                <circle cx="11" cy="12" r="3" fill="#f43f5e"/>
-                                <line x1="14" y1="17" x2="20" y2="17" stroke="#e11d48" stroke-width="2.2"/>
-                            </svg>
+                        <button id="edit-tool-del-vertex" onclick="setEditorTool('del-vertex', 'Delete Vertex')" disabled title="[19] Delete Vertex" class="ribbon-btn editor-subtool flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
+                            <svg class="w-3.5 h-3.5 text-rose-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="18" x2="18" y2="6"/><circle cx="11" cy="12" r="3" fill="#f43f5e"/><line x1="14" y1="17" x2="20" y2="17" stroke="#e11d48" stroke-width="2.2"/></svg>
                             <span class="text-[10px] font-medium whitespace-nowrap">Del Vertex</span>
                         </button>
-
-                        <!-- 20: Continue Edit -->
-                        <button id="edit-tool-continue" onclick="setEditorTool('continue-edit', 'Continue Edit')" disabled title="[20] Continue Edit (Lanjutkan menggambar garis/poligon)" class="ribbon-btn editor-subtool flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
-                            <svg class="w-3.5 h-3.5 text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M3 17l6-6 4 4 8-8"/>
-                                <polyline points="17 7 21 7 21 11"/>
-                            </svg>
+                        <button id="edit-tool-continue" onclick="setEditorTool('continue-edit', 'Continue Edit')" disabled title="[20] Continue Edit" class="ribbon-btn editor-subtool flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
+                            <svg class="w-3.5 h-3.5 text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><polyline points="17 7 21 7 21 11"/></svg>
                             <span class="text-[10px] font-medium whitespace-nowrap">Continue</span>
                         </button>
-
-                        <!-- 21: Reshape Feature -->
-                        <button id="edit-tool-reshape" onclick="setEditorTool('reshape', 'Reshape Feature')" disabled title="[21] Reshape Feature (Bentuk ulang batas poligon/garis)" class="ribbon-btn editor-subtool flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
-                            <svg class="w-3.5 h-3.5 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M4 6h8v12H4z" fill="#e0e7ff"/>
-                                <path d="M12 6c5 0 7 3 7 6s-2 6-7 6" stroke-dasharray="2.5 2"/>
-                            </svg>
+                        <button id="edit-tool-reshape" onclick="setEditorTool('reshape', 'Reshape Feature')" disabled title="[21] Reshape Feature" class="ribbon-btn editor-subtool flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
+                            <svg class="w-3.5 h-3.5 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h8v12H4z" fill="#e0e7ff"/><path d="M12 6c5 0 7 3 7 6s-2 6-7 6" stroke-dasharray="2.5 2"/></svg>
                             <span class="text-[10px] font-medium whitespace-nowrap">Reshape</span>
                         </button>
-
-                        <!-- 22: Cut Polygon -->
-                        <button id="edit-tool-cut" onclick="setEditorTool('cut-polygon', 'Cut Polygon')" disabled title="[22] Cut Polygon (Potong poligon menjadi dua bagian)" class="ribbon-btn editor-subtool flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
-                            <svg class="w-3.5 h-3.5 text-purple-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <rect x="4" y="5" width="16" height="14" rx="2" fill="#f3e8ff"/>
-                                <line x1="12" y1="2" x2="12" y2="22" stroke="#9333ea" stroke-dasharray="3 2" stroke-width="2.2"/>
-                            </svg>
+                        <button id="edit-tool-cut" onclick="setEditorTool('cut-polygon', 'Cut Polygon')" disabled title="[22] Cut Polygon" class="ribbon-btn editor-subtool flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
+                            <svg class="w-3.5 h-3.5 text-purple-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="14" rx="2" fill="#f3e8ff"/><line x1="12" y1="2" x2="12" y2="22" stroke="#9333ea" stroke-dasharray="3 2" stroke-width="2.2"/></svg>
                             <span class="text-[10px] font-medium whitespace-nowrap">Cut Poly</span>
                         </button>
-
-                        <!-- 23: Explode Feature -->
-                        <button id="edit-tool-explode" onclick="setEditorTool('explode', 'Explode Feature')" disabled title="[23] Explode Feature (Pisahkan multipart menjadi singlepart)" class="ribbon-btn editor-subtool flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
-                            <svg class="w-3.5 h-3.5 text-orange-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M8 8L4 4M16 8l4-4M8 16l-4 4M16 16l4 4"/>
-                                <rect x="9" y="9" width="6" height="6" rx="1" fill="#ffedd5"/>
-                            </svg>
+                        <button id="edit-tool-explode" onclick="setEditorTool('explode', 'Explode Feature')" disabled title="[23] Explode Feature" class="ribbon-btn editor-subtool flex items-center gap-1 px-2 py-1 rounded-md border border-transparent">
+                            <svg class="w-3.5 h-3.5 text-orange-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 8L4 4M16 8l4-4M8 16l-4 4M16 16l4 4"/><rect x="9" y="9" width="6" height="6" rx="1" fill="#ffedd5"/></svg>
                             <span class="text-[10px] font-medium whitespace-nowrap">Explode</span>
                         </button>
                     </div>
@@ -634,13 +444,10 @@
                 <div class="text-center text-[10px] font-semibold text-slate-400 tracking-wide mt-1">Editor Tools</div>
             </div>
 
-            <!-- =============================================================== -->
-            <!-- GRUP 5: GEOPROCESSING (24: Red Toolbox 'Tools' Button)           -->
-            <!-- =============================================================== -->
+            <!-- GRUP 5: GEOPROCESSING (24) -->
             <div class="flex flex-col justify-between bg-slate-50/70 border border-slate-200/80 rounded-xl px-2.5 py-1.5 shrink-0">
                 <div class="flex items-center justify-center h-full">
-                    <!-- 24: Geoprocess Tools (Red Toolbox Modern Vector SVG) -->
-                    <button id="tool-geoprocess" onclick="openGeoprocessingModal()" title="[24] Geoprocessing Toolbox (Buffer, Clip, Intersect, Dissolve)" class="ribbon-btn flex flex-col items-center justify-center px-3 py-1.5 rounded-lg border border-transparent hover:border-red-200 hover:bg-red-50/70">
+                    <button id="tool-geoprocess" onclick="openGeoprocessingModal()" title="[24] Geoprocessing Toolbox" class="ribbon-btn flex flex-col items-center justify-center px-3 py-1.5 rounded-lg border border-transparent hover:border-red-200 hover:bg-red-50/70">
                         <svg class="w-6 h-6 mb-0.5 drop-shadow-2xs" viewBox="0 0 24 24" fill="none">
                             <path d="M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
                             <rect x="3" y="6" width="18" height="14" rx="2.5" fill="#dc2626" stroke="#991b1b" stroke-width="1.5"/>
@@ -652,10 +459,9 @@
                 </div>
                 <div class="text-center text-[10px] font-semibold text-slate-400 tracking-wide mt-1">Geoprocess</div>
             </div>
-
         </div>
 
-        <!-- Secondary Placeholder Ribbon Panels for other Tabs -->
+        <!-- Secondary Placeholder Ribbon Panels -->
         <div id="ribbon-panel-secondary" class="hidden px-4 py-3 bg-white flex items-center justify-between">
             <div class="flex items-center gap-3">
                 <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-200">
@@ -674,10 +480,7 @@
     <!-- 3. MAIN WORKSPACE: LEFT SIDEBAR + INTERACTIVE MAP CANVAS              -->
     <!-- ===================================================================== -->
     <main class="flex-1 flex overflow-hidden relative">
-
-        <!-- LEFT SIDEBAR (Layers, Browser, Data Frame) -->
         <aside id="left-sidebar" class="w-72 bg-white border-r border-slate-300 flex flex-col shrink-0 z-10 transition-all duration-200">
-            <!-- Sidebar Top Tabs: Layers & Browser -->
             <div class="flex items-center justify-between border-b border-slate-200 px-2 pt-1.5 bg-slate-50/70">
                 <div class="flex items-center gap-1">
                     <button id="sidebar-tab-layers" onclick="switchSidebarTab('layers')" class="px-3 py-1.5 rounded-t-lg font-semibold text-blue-600 bg-white border-t border-x border-slate-200 -mb-[1px]">Layers</button>
@@ -690,7 +493,6 @@
 
             <!-- TAB 1: LAYERS & DATA FRAME -->
             <div id="sidebar-content-layers" class="flex-1 flex flex-col overflow-hidden">
-                <!-- Filter Layers Input -->
                 <div class="p-2 border-b border-slate-200 bg-white">
                     <div class="relative">
                         <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -698,19 +500,14 @@
                     </div>
                 </div>
 
-                <!-- Drawing Order Header -->
                 <div class="px-3 py-1.5 bg-slate-100/80 border-b border-slate-200 flex items-center justify-between text-[11px] font-semibold text-slate-600">
                     <span>Drawing Order</span>
-                    <div class="flex items-center gap-1">
-                        <button onclick="openAddDataModal()" title="Add Data Layer" class="p-0.5 hover:text-blue-600">
-                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                        </button>
-                    </div>
+                    <button onclick="openAddDataModal()" title="Add Data Layer (.tif, .zip, .kml, .geojson)" class="p-0.5 hover:text-blue-600 flex items-center gap-1">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
                 </div>
 
-                <!-- Data Frame & Layers Tree -->
                 <div class="flex-1 overflow-y-auto p-2 space-y-2">
-                    <!-- DATA FRAME HEADER (Klik untuk mengganti sistem koordinat project) -->
                     <div class="border border-slate-200 rounded-xl bg-slate-50/60 overflow-hidden">
                         <div onclick="openDataFrameModal()" title="Klik untuk mengatur Sistem Koordinat Data Frame" class="px-2.5 py-2 bg-gradient-to-r from-slate-100 to-blue-50/60 hover:from-blue-50 hover:to-blue-100/70 border-b border-slate-200 flex items-center justify-between cursor-pointer transition group">
                             <div class="flex items-center gap-2">
@@ -718,36 +515,28 @@
                                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
                                 </div>
                                 <div>
-                                    <div class="font-bold text-slate-800 text-xs group-hover:text-blue-700 flex items-center gap-1">
-                                        <span>Data Frame (Layers)</span>
-                                    </div>
+                                    <div class="font-bold text-slate-800 text-xs group-hover:text-blue-700">Data Frame (Layers)</div>
                                     <div id="dataframe-crs-subtitle" class="text-[10px] font-mono text-slate-500">EPSG:3857 • Web Mercator</div>
                                 </div>
                             </div>
                             <span class="px-1.5 py-0.5 text-[9px] font-semibold bg-white border border-slate-200 text-slate-600 rounded group-hover:border-blue-300 group-hover:text-blue-600">CRS</span>
                         </div>
 
-                        <!-- Layer Items List -->
-                        <div id="layers-list-container" class="p-1.5 space-y-1 bg-white">
-                            <!-- Populated by JS -->
-                        </div>
+                        <div id="layers-list-container" class="p-1.5 space-y-1 bg-white"></div>
                     </div>
 
-                    <!-- Add Data Quick Action Box -->
-                    <div class="pt-2 px-1">
+                    <div class="pt-1 px-1">
                         <button onclick="openAddDataModal()" class="w-full py-2 px-3 bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-dashed border-slate-300 hover:border-blue-400 rounded-xl font-medium flex items-center justify-center gap-2 transition">
                             <svg class="w-4 h-4 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <polygon points="12 2 2 7 12 12 22 7 12 2"/>
-                                <polyline points="2 17 12 22 22 17"/>
-                                <line x1="12" y1="12" x2="12" y2="22"/>
+                                <polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><line x1="12" y1="12" x2="12" y2="22"/>
                             </svg>
-                            <span>Add Data...</span>
+                            <span>Add Data (TIF, SHP, KML)...</span>
                         </button>
                     </div>
                 </div>
             </div>
 
-            <!-- TAB 2: BROWSER (Catalog & Spatial Datasets) -->
+            <!-- TAB 2: BROWSER -->
             <div id="sidebar-content-browser" class="hidden flex-1 overflow-y-auto p-3 space-y-3 bg-white">
                 <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Katalog Data Spasial</div>
                 <div class="space-y-1.5">
@@ -761,7 +550,6 @@
                         </div>
                         <span class="text-[10px] font-semibold text-blue-600">+ Tambah</span>
                     </div>
-
                     <div class="p-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50/50 cursor-pointer flex items-center justify-between" onclick="addSampleDataset('Zona Rawan Banjir', 'polygon', '#f59e0b')">
                         <div class="flex items-center gap-2">
                             <span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span>
@@ -772,42 +560,26 @@
                         </div>
                         <span class="text-[10px] font-semibold text-blue-600">+ Tambah</span>
                     </div>
-
-                    <div class="p-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50/50 cursor-pointer flex items-center justify-between" onclick="addSampleDataset('Stasiun KRL & MRT', 'point', '#8b5cf6')">
-                        <div class="flex items-center gap-2">
-                            <span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span>
-                            <div>
-                                <div class="font-semibold text-slate-800">Stasiun_Transit.gpkg</div>
-                                <div class="text-[10px] text-slate-500">Point • 14 Fitur</div>
-                            </div>
-                        </div>
-                        <span class="text-[10px] font-semibold text-blue-600">+ Tambah</span>
-                    </div>
                 </div>
             </div>
         </aside>
 
-        <!-- Sidebar Expand Floating Button (when collapsed) -->
         <button id="sidebar-expand-btn" onclick="toggleSidebar()" class="hidden absolute left-2 top-3 z-20 bg-white border border-slate-300 shadow-panel p-2 rounded-lg text-slate-700 hover:text-blue-600">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
         </button>
 
         <!-- ================================================================= -->
-        <!-- 4. INTERACTIVE MAP CANVAS (Main Map View)                         -->
+        <!-- 4. INTERACTIVE MAP CANVAS                                         -->
         <!-- ================================================================= -->
         <div id="map-wrapper" class="flex-1 relative bg-slate-200 overflow-hidden cursor-pan">
-            <!-- Map Tabs Bar -->
             <div class="h-8 bg-slate-100 border-b border-slate-300 px-2 flex items-center justify-between z-10 relative">
                 <div class="flex items-center gap-1">
                     <div class="px-3 py-1 bg-white border-t-2 border-t-blue-600 border-x border-slate-300 rounded-t-md text-xs font-semibold text-slate-800 flex items-center gap-2 -mb-[1px]">
                         <svg class="w-3.5 h-3.5 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>
                         <span>Peta Utama — Jabodetabek</span>
-                        <span class="text-slate-400 hover:text-slate-700 cursor-pointer ml-1">&times;</span>
                     </div>
-                    <button onclick="showToast('Membuat tab layout peta baru...', 'info')" title="Tambah Tab Map/Layout Baru" class="px-2 py-0.5 text-slate-500 hover:text-slate-800 hover:bg-slate-200 rounded font-bold">+</button>
                 </div>
 
-                <!-- Basemap Quick Switcher Pill (Default: OpenStreetMap tanpa watermark API Key) -->
                 <div class="flex items-center gap-1.5 text-[11px]">
                     <span class="text-slate-500 hidden sm:inline">Basemap:</span>
                     <select id="basemap-selector" onchange="changeBasemap(this.value)" class="bg-white border border-slate-300 rounded-md px-2 py-0.5 text-slate-700 font-medium focus:outline-none focus:border-blue-500">
@@ -818,31 +590,26 @@
                 </div>
             </div>
 
-            <!-- Leaflet Map Div -->
             <div id="map" class="w-full h-[calc(100%-2rem)] z-0"></div>
 
-            <!-- FLOATING TOP-RIGHT NAVIGATION CONTROLS (North Arrow, Zoom +/-, Reset View) -->
+            <!-- FLOATING TOP-RIGHT NAVIGATION CONTROLS -->
             <div class="absolute top-12 right-3 z-[500] flex flex-col gap-2">
-                <!-- Compass / North Arrow -->
                 <button onclick="resetNorth()" title="Arah Utara (North Arrow)" class="w-9 h-9 bg-white/95 backdrop-blur-xs hover:bg-white border border-slate-300 rounded-xl shadow-panel flex flex-col items-center justify-center text-slate-700 hover:text-blue-600 transition">
                     <span class="text-[8px] font-bold text-rose-600 leading-none">N</span>
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none">
-                        <polygon points="12 3 16 14 12 11 8 14" fill="#e11d48"/>
-                        <polygon points="12 21 16 14 12 11 8 14" fill="#94a3b8"/>
+                        <polygon points="12 3 16 14 12 11 8 14" fill="#e11d48"/><polygon points="12 21 16 14 12 11 8 14" fill="#94a3b8"/>
                     </svg>
                 </button>
-
-                <!-- Zoom + / - / Full Extent Group -->
                 <div class="bg-white/95 backdrop-blur-xs border border-slate-300 rounded-xl shadow-panel flex flex-col divide-y divide-slate-200 overflow-hidden">
                     <button onclick="fixedZoom(1)" title="Zoom In (+)" class="w-9 h-9 hover:bg-blue-50 text-slate-700 hover:text-blue-600 flex items-center justify-center font-bold text-base transition">+</button>
                     <button onclick="fixedZoom(-1)" title="Zoom Out (-)" class="w-9 h-9 hover:bg-blue-50 text-slate-700 hover:text-blue-600 flex items-center justify-center font-bold text-base transition">&minus;</button>
-                    <button onclick="zoomFullExtent()" title="Reset View / Full Extent" class="w-9 h-9 hover:bg-blue-50 text-slate-700 hover:text-blue-600 flex items-center justify-center transition">
+                    <button onclick="zoomFullExtent()" title="Full Extent" class="w-9 h-9 hover:bg-blue-50 text-slate-700 hover:text-blue-600 flex items-center justify-center transition">
                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
                     </button>
                 </div>
             </div>
 
-            <!-- FLOATING RULER / MEASUREMENT RESULT CARD (Appears when Ruler active) -->
+            <!-- FLOATING RULER RESULT CARD -->
             <div id="ruler-overlay-card" class="hidden absolute top-12 left-3 z-[500] bg-white/95 backdrop-blur-xs border border-amber-300 rounded-xl shadow-panel p-3 w-64">
                 <div class="flex items-center justify-between mb-1.5">
                     <div class="flex items-center gap-1.5">
@@ -851,42 +618,29 @@
                     </div>
                     <button onclick="setMapTool('pan')" class="text-slate-400 hover:text-slate-700 text-sm font-bold">&times;</button>
                 </div>
-                <p class="text-[11px] text-slate-500 mb-2">Klik titik-titik pada peta untuk mengukur jarak segmen & total lintasan.</p>
+                <p class="text-[11px] text-slate-500 mb-2">Klik titik pada peta untuk mengukur segmen & total jarak.</p>
                 <div class="bg-amber-50/80 border border-amber-200 rounded-lg p-2 space-y-1 font-mono text-xs">
-                    <div class="flex justify-between">
-                        <span class="text-slate-600">Segmen Terakhir:</span>
-                        <span id="ruler-segment-dist" class="font-semibold text-slate-900">0.00 km</span>
-                    </div>
-                    <div class="flex justify-between">
-                        <span class="text-slate-600">Total Jarak:</span>
-                        <span id="ruler-total-dist" class="font-bold text-amber-700">0.00 km</span>
-                    </div>
+                    <div class="flex justify-between"><span class="text-slate-600">Segmen:</span><span id="ruler-segment-dist" class="font-semibold text-slate-900">0.00 km</span></div>
+                    <div class="flex justify-between"><span class="text-slate-600">Total:</span><span id="ruler-total-dist" class="font-bold text-amber-700">0.00 km</span></div>
                 </div>
-                <div class="mt-2 flex justify-end gap-1.5">
+                <div class="mt-2 flex justify-end">
                     <button onclick="clearRuler()" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-[11px] font-medium">Reset Garis</button>
                 </div>
             </div>
 
-            <!-- FLOATING SNAP INDICATOR BADGE -->
-            <div id="snap-cursor-badge" class="hidden pointer-events-none fixed z-[999] px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-mono shadow-md">
-                Snap: Vertex
-            </div>
+            <div id="snap-cursor-badge" class="hidden pointer-events-none fixed z-[999] px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-mono shadow-md">Snap: Point</div>
 
-            <!-- FLOATING BOTTOM-LEFT SCALE BAR -->
             <div class="absolute bottom-3 left-3 z-[500] bg-white/90 backdrop-blur-xs border border-slate-300 rounded-lg px-2.5 py-1 shadow-xs flex items-center gap-2 pointer-events-none">
                 <div class="flex flex-col">
                     <div class="flex items-center justify-between text-[9px] font-mono text-slate-600 mb-0.5">
-                        <span>0</span>
-                        <span id="scale-bar-label">10 km</span>
+                        <span>0</span><span id="scale-bar-label">10 km</span>
                     </div>
-                    <div id="scale-bar-graphic" class="w-24 h-1.5 border-x border-b border-slate-800 flex">
-                        <div class="w-1/2 h-full bg-slate-800"></div>
-                        <div class="w-1/2 h-full bg-white"></div>
+                    <div class="w-24 h-1.5 border-x border-b border-slate-800 flex">
+                        <div class="w-1/2 h-full bg-slate-800"></div><div class="w-1/2 h-full bg-white"></div>
                     </div>
                 </div>
             </div>
 
-            <!-- TOAST NOTIFICATION CONTAINER -->
             <div id="toast-container" class="absolute bottom-4 right-4 z-[600] flex flex-col gap-2 pointer-events-none"></div>
         </div>
     </main>
@@ -895,50 +649,29 @@
     <!-- 5. STATUS BAR BAWAH                                                   -->
     <!-- ===================================================================== -->
     <footer class="h-7 bg-white border-t border-slate-300 px-3 flex items-center justify-between text-[11px] text-slate-600 shrink-0 z-30">
-        <!-- Left: Dynamic Map Scale, Zoom Level & Real-time Coordinates -->
         <div class="flex items-center gap-3 overflow-x-auto whitespace-nowrap">
-            <!-- Map Scale -->
             <div class="flex items-center gap-1 font-mono font-medium text-slate-800">
-                <span class="text-slate-400">Skala:</span>
-                <span id="status-scale">1:288,895</span>
+                <span class="text-slate-400">Skala:</span><span id="status-scale">1:288,895</span>
             </div>
-
             <span class="text-slate-300">|</span>
-
-            <!-- Zoom Level -->
-            <div class="font-mono">
-                <span class="text-slate-400">Zoom:</span>
-                <span id="status-zoom" class="font-semibold text-slate-700">11</span>
-            </div>
-
+            <div class="font-mono"><span class="text-slate-400">Zoom:</span><span id="status-zoom" class="font-semibold text-slate-700">11</span></div>
             <span class="text-slate-300">|</span>
-
-            <!-- Real-time Cursor Coordinates (Lat/Lon & Projected Meters) -->
             <div class="flex items-center gap-2 font-mono">
                 <span id="status-coords-dd" class="text-slate-800">-6.20880° S, 106.84560° E</span>
                 <span class="text-slate-400 hidden md:inline">•</span>
-                <span id="status-coords-m" class="text-slate-500 hidden md:inline">(11893994 mE, -692543 mN)</span>
+                <span id="status-coords-m" class="text-slate-500 hidden md:inline">[EPSG:3857: 11,893,994 mE, -692,543 mN]</span>
             </div>
         </div>
 
-        <!-- Right: Active Data Frame CRS, Selected Features, Editor & Snapping Status -->
         <div class="flex items-center gap-3 whitespace-nowrap">
-            <!-- Data Frame Coordinate System (Clickable) -->
             <button onclick="openDataFrameModal()" title="Klik untuk ganti Sistem Koordinat Data Frame" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 font-mono text-[10px] font-medium transition">
                 <span id="status-crs">WGS 84 / Web Mercator (EPSG:3857)</span>
             </button>
-
             <span class="text-slate-300 hidden sm:inline">|</span>
-
-            <!-- Selected Features Count -->
             <div class="hidden sm:flex items-center gap-1">
-                <span class="text-slate-500">Selected:</span>
-                <span id="status-selected-count" class="font-mono font-bold text-blue-600">0</span>
+                <span class="text-slate-500">Selected:</span><span id="status-selected-count" class="font-mono font-bold text-blue-600">0</span>
             </div>
-
             <span class="text-slate-300 hidden md:inline">|</span>
-
-            <!-- Snapping & Editor Status Badges -->
             <div class="hidden md:flex items-center gap-1.5">
                 <span id="status-snap-pill" class="px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold">Snap: ON</span>
                 <span id="status-editor-pill" class="px-1.5 py-0.2 rounded bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-semibold">Editor: OFF</span>
@@ -947,12 +680,12 @@
     </footer>
 
     <!-- ===================================================================== -->
-    <!-- MODALS: DATA FRAME CRS, GEOPROCESSING TOOLBOX, ADD DATA               -->
+    <!-- MODALS & CONTEXT MENU                                                 -->
     <!-- ===================================================================== -->
 
-    <!-- MODAL 1: DATA FRAME COORDINATE SYSTEM -->
+    <!-- MODAL 1: DATA FRAME COORDINATE SYSTEM (LENGKAP DENGAN ZONA UTM INDONESIA) -->
     <div id="modal-dataframe" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-[1000] flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl shadow-float border border-slate-200 w-full max-w-md overflow-hidden">
+        <div class="bg-white rounded-2xl shadow-float border border-slate-200 w-full max-w-lg overflow-hidden">
             <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
                 <div class="flex items-center gap-2">
                     <div class="w-7 h-7 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center">
@@ -960,41 +693,107 @@
                     </div>
                     <div>
                         <h3 class="font-bold text-slate-800 text-sm">Data Frame Properties — Sistem Koordinat</h3>
-                        <p class="text-[11px] text-slate-500">Pilih proyeksi spasial aktif untuk project TDAHUB</p>
+                        <p class="text-[11px] text-slate-500">On-the-Fly Reprojection aktif untuk menyelaraskan seluruh layer</p>
                     </div>
                 </div>
                 <button onclick="closeModal('modal-dataframe')" class="text-slate-400 hover:text-slate-700 text-lg font-bold">&times;</button>
             </div>
-            <div class="p-4 space-y-2.5">
-                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
-                    <input type="radio" name="crs-choice" value="EPSG:3857|WGS 84 / Web Mercator" checked class="mt-1 text-blue-600">
-                    <div>
-                        <div class="font-semibold text-slate-800">WGS 84 / Pseudo-Mercator (EPSG:3857)</div>
-                        <div class="text-[11px] text-slate-500">Standar WebGIS global, unit meter (mE, mN).</div>
+
+            <div class="p-4 space-y-3 max-h-[65vh] overflow-y-auto">
+                <div>
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Geographic & Web Standard</div>
+                    <div class="space-y-1.5">
+                        <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                            <input type="radio" name="crs-choice" value="EPSG:3857|WGS 84 / Web Mercator|meter" checked class="mt-0.5 text-blue-600">
+                            <div>
+                                <div class="font-semibold text-slate-800 text-xs">WGS 84 / Pseudo-Mercator (EPSG:3857)</div>
+                                <div class="text-[10.5px] text-slate-500">Standar WebGIS global • Unit: Meter (mE, mN)</div>
+                            </div>
+                        </label>
+                        <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                            <input type="radio" name="crs-choice" value="EPSG:4326|WGS 84 Geographic|degree" class="mt-0.5 text-blue-600">
+                            <div>
+                                <div class="font-semibold text-slate-800 text-xs">WGS 84 Geographic (EPSG:4326)</div>
+                                <div class="text-[10.5px] text-slate-500">Koordinat geografis global • Unit: Decimal Degrees (°)</div>
+                            </div>
+                        </label>
                     </div>
-                </label>
-                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
-                    <input type="radio" name="crs-choice" value="EPSG:4326|WGS 84 Geographic" class="mt-1 text-blue-600">
-                    <div>
-                        <div class="font-semibold text-slate-800">WGS 84 Geographic (EPSG:4326)</div>
-                        <div class="text-[11px] text-slate-500">Sistem koordinat geografis derajat desimal (Lat/Lon).</div>
+                </div>
+
+                <div>
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Projected — WGS 84 / UTM Zones (Indonesia)</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-200 hover:border-blue-400 cursor-pointer">
+                            <input type="radio" name="crs-choice" value="EPSG:32646|WGS 84 / UTM Zone 46N|meter" class="mt-0.5 text-blue-600">
+                            <div><div class="font-semibold text-slate-800 text-[11px]">UTM Zone 46N (EPSG:32646)</div><div class="text-[10px] text-slate-500">Aceh & Sumatra Utara</div></div>
+                        </label>
+                        <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-200 hover:border-blue-400 cursor-pointer">
+                            <input type="radio" name="crs-choice" value="EPSG:32746|WGS 84 / UTM Zone 46S|meter" class="mt-0.5 text-blue-600">
+                            <div><div class="font-semibold text-slate-800 text-[11px]">UTM Zone 46S (EPSG:32746)</div><div class="text-[10px] text-slate-500">Kep. Mentawai & Pesisir Barat</div></div>
+                        </label>
+                        <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-200 hover:border-blue-400 cursor-pointer">
+                            <input type="radio" name="crs-choice" value="EPSG:32647|WGS 84 / UTM Zone 47N|meter" class="mt-0.5 text-blue-600">
+                            <div><div class="font-semibold text-slate-800 text-[11px]">UTM Zone 47N (EPSG:32647)</div><div class="text-[10px] text-slate-500">Riau, Kepri & Medan</div></div>
+                        </label>
+                        <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-200 hover:border-blue-400 cursor-pointer">
+                            <input type="radio" name="crs-choice" value="EPSG:32747|WGS 84 / UTM Zone 47S|meter" class="mt-0.5 text-blue-600">
+                            <div><div class="font-semibold text-slate-800 text-[11px]">UTM Zone 47S (EPSG:32747)</div><div class="text-[10px] text-slate-500">Sumatra Barat, Jambi, Bengkulu</div></div>
+                        </label>
+                        <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-200 hover:border-blue-400 cursor-pointer">
+                            <input type="radio" name="crs-choice" value="EPSG:32648|WGS 84 / UTM Zone 48N|meter" class="mt-0.5 text-blue-600">
+                            <div><div class="font-semibold text-slate-800 text-[11px]">UTM Zone 48N (EPSG:32648)</div><div class="text-[10px] text-slate-500">Natuna & Kalbar Utara</div></div>
+                        </label>
+                        <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-200 hover:border-blue-400 cursor-pointer">
+                            <input type="radio" name="crs-choice" value="EPSG:32748|WGS 84 / UTM Zone 48S|meter" class="mt-0.5 text-blue-600">
+                            <div><div class="font-semibold text-slate-800 text-[11px]">UTM Zone 48S (EPSG:32748)</div><div class="text-[10px] text-slate-500">DKI Jakarta, Jabar, Sumsel, Lampung</div></div>
+                        </label>
+                        <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-200 hover:border-blue-400 cursor-pointer">
+                            <input type="radio" name="crs-choice" value="EPSG:32649|WGS 84 / UTM Zone 49N|meter" class="mt-0.5 text-blue-600">
+                            <div><div class="font-semibold text-slate-800 text-[11px]">UTM Zone 49N (EPSG:32649)</div><div class="text-[10px] text-slate-500">Kalimantan Utara & Sabah</div></div>
+                        </label>
+                        <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-200 hover:border-blue-400 cursor-pointer">
+                            <input type="radio" name="crs-choice" value="EPSG:32749|WGS 84 / UTM Zone 49S|meter" class="mt-0.5 text-blue-600">
+                            <div><div class="font-semibold text-slate-800 text-[11px]">UTM Zone 49S (EPSG:32749)</div><div class="text-[10px] text-slate-500">Jateng, DIY, Kalteng, Kalbar</div></div>
+                        </label>
+                        <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-200 hover:border-blue-400 cursor-pointer">
+                            <input type="radio" name="crs-choice" value="EPSG:32650|WGS 84 / UTM Zone 50N|meter" class="mt-0.5 text-blue-600">
+                            <div><div class="font-semibold text-slate-800 text-[11px]">UTM Zone 50N (EPSG:32650)</div><div class="text-[10px] text-slate-500">Kaltim Utara & Laut Sulawesi</div></div>
+                        </label>
+                        <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-200 hover:border-blue-400 cursor-pointer">
+                            <input type="radio" name="crs-choice" value="EPSG:32750|WGS 84 / UTM Zone 50S|meter" class="mt-0.5 text-blue-600">
+                            <div><div class="font-semibold text-slate-800 text-[11px]">UTM Zone 50S (EPSG:32750)</div><div class="text-[10px] text-slate-500">Jatim, Bali, NTB, Kalsel, Kaltim</div></div>
+                        </label>
+                        <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-200 hover:border-blue-400 cursor-pointer">
+                            <input type="radio" name="crs-choice" value="EPSG:32751|WGS 84 / UTM Zone 51S|meter" class="mt-0.5 text-blue-600">
+                            <div><div class="font-semibold text-slate-800 text-[11px]">UTM Zone 51S (EPSG:32751)</div><div class="text-[10px] text-slate-500">Sulawesi, NTT & Maluku Barat</div></div>
+                        </label>
+                        <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-200 hover:border-blue-400 cursor-pointer">
+                            <input type="radio" name="crs-choice" value="EPSG:32752|WGS 84 / UTM Zone 52S|meter" class="mt-0.5 text-blue-600">
+                            <div><div class="font-semibold text-slate-800 text-[11px]">UTM Zone 52S (EPSG:32752)</div><div class="text-[10px] text-slate-500">Maluku & Papua Barat</div></div>
+                        </label>
+                        <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-200 hover:border-blue-400 cursor-pointer">
+                            <input type="radio" name="crs-choice" value="EPSG:32753|WGS 84 / UTM Zone 53S|meter" class="mt-0.5 text-blue-600">
+                            <div><div class="font-semibold text-slate-800 text-[11px]">UTM Zone 53S (EPSG:32753)</div><div class="text-[10px] text-slate-500">Papua Tengah & Nabire</div></div>
+                        </label>
+                        <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-200 hover:border-blue-400 cursor-pointer">
+                            <input type="radio" name="crs-choice" value="EPSG:32754|WGS 84 / UTM Zone 54S|meter" class="mt-0.5 text-blue-600">
+                            <div><div class="font-semibold text-slate-800 text-[11px]">UTM Zone 54S (EPSG:32754)</div><div class="text-[10px] text-slate-500">Jayapura & Merauke</div></div>
+                        </label>
                     </div>
-                </label>
-                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
-                    <input type="radio" name="crs-choice" value="EPSG:32748|WGS 84 / UTM Zone 48S" class="mt-1 text-blue-600">
-                    <div>
-                        <div class="font-semibold text-slate-800">WGS 84 / UTM Zone 48S (EPSG:32748)</div>
-                        <div class="text-[11px] text-slate-500">Proyeksi metrik presisi untuk wilayah Jawa Barat, DKI Jakarta & Sumatra Selatan.</div>
-                    </div>
-                </label>
-                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
-                    <input type="radio" name="crs-choice" value="EPSG:23834|DGN95 / Indonesia TM-3 Zone 48.2" class="mt-1 text-blue-600">
-                    <div>
-                        <div class="font-semibold text-slate-800">DGN95 / Indonesia TM-3° Zone 48.2 (EPSG:23834)</div>
-                        <div class="text-[11px] text-slate-500">Standar pemetaan kadastral BPN / BIG Indonesia.</div>
-                    </div>
-                </label>
+                </div>
+
+                <div>
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">National Grid — DGN95 / Indonesia TM-3°</div>
+                    <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer bg-slate-50/50">
+                        <input type="radio" name="crs-choice" value="EPSG:23834|DGN95 / Indonesia TM-3 Zone 48.2|meter" class="mt-0.5 text-blue-600">
+                        <div>
+                            <div class="font-semibold text-slate-800 text-xs">DGN95 / Indonesia TM-3° Zone 48.2 (EPSG:23834)</div>
+                            <div class="text-[10.5px] text-slate-500">Standar pemetaan kadastral BPN / BIG Indonesia • Unit: Meter</div>
+                        </div>
+                    </label>
+                </div>
             </div>
+
             <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
                 <button onclick="closeModal('modal-dataframe')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-medium hover:bg-slate-100">Batal</button>
                 <button onclick="applyDataFrameCRS()" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-xs">Terapkan CRS</button>
@@ -1019,23 +818,18 @@
             </div>
 
             <div class="p-4 space-y-3">
-                <!-- Operation Selector -->
                 <div class="grid grid-cols-4 gap-2">
                     <button onclick="selectGeoTool('Buffer')" data-geotool="Buffer" class="geotool-card p-2.5 rounded-xl border-2 border-blue-600 bg-blue-50/70 text-center transition">
-                        <div class="font-bold text-blue-700 text-xs">Buffer</div>
-                        <div class="text-[10px] text-slate-500">Zona Radius</div>
+                        <div class="font-bold text-blue-700 text-xs">Buffer</div><div class="text-[10px] text-slate-500">Zona Radius</div>
                     </button>
                     <button onclick="selectGeoTool('Clip')" data-geotool="Clip" class="geotool-card p-2.5 rounded-xl border border-slate-200 hover:border-blue-300 text-center transition">
-                        <div class="font-bold text-slate-800 text-xs">Clip</div>
-                        <div class="text-[10px] text-slate-500">Potong Batas</div>
+                        <div class="font-bold text-slate-800 text-xs">Clip</div><div class="text-[10px] text-slate-500">Potong Batas</div>
                     </button>
                     <button onclick="selectGeoTool('Intersect')" data-geotool="Intersect" class="geotool-card p-2.5 rounded-xl border border-slate-200 hover:border-blue-300 text-center transition">
-                        <div class="font-bold text-slate-800 text-xs">Intersect</div>
-                        <div class="text-[10px] text-slate-500">Irisan Layer</div>
+                        <div class="font-bold text-slate-800 text-xs">Intersect</div><div class="text-[10px] text-slate-500">Irisan Layer</div>
                     </button>
                     <button onclick="selectGeoTool('Dissolve')" data-geotool="Dissolve" class="geotool-card p-2.5 rounded-xl border border-slate-200 hover:border-blue-300 text-center transition">
-                        <div class="font-bold text-slate-800 text-xs">Dissolve</div>
-                        <div class="text-[10px] text-slate-500">Gabung Atribut</div>
+                        <div class="font-bold text-slate-800 text-xs">Dissolve</div><div class="text-[10px] text-slate-500">Gabung Atribut</div>
                     </button>
                 </div>
 
@@ -1061,49 +855,215 @@
 
             <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
                 <button onclick="closeModal('modal-geoprocess')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-medium hover:bg-slate-100">Tutup</button>
-                <button onclick="runGeoprocessing()" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-xs flex items-center gap-1.5">
-                    <span>Jalankan Proses</span>
-                </button>
+                <button onclick="runGeoprocessing()" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-xs">Jalankan Proses</button>
             </div>
         </div>
     </div>
 
-    <!-- MODAL 3: ADD DATA LAYER -->
+    <!-- MODAL 3: ADD DATA MULTI-FORMAT (GeoTIFF/COG Pyramid, SHP .zip, KML, GeoJSON) -->
     <div id="modal-add-data" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-[1000] flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl shadow-float border border-slate-200 w-full max-w-md overflow-hidden">
             <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                <h3 class="font-bold text-slate-800 text-sm">Tambah Layer Spasial (Add Data)</h3>
+                <h3 class="font-bold text-slate-800 text-sm">Add Data — Import Vektor & Raster (COG)</h3>
                 <button onclick="closeModal('modal-add-data')" class="text-slate-400 hover:text-slate-700 text-lg font-bold">&times;</button>
             </div>
             <div class="p-4 space-y-3">
-                <div>
-                    <label class="block text-[11px] font-semibold text-slate-700 mb-1">Nama Layer Baru</label>
-                    <input id="new-layer-name" type="text" placeholder="Contoh: Kawasan Industri Bekasi" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs">
+                <label class="flex flex-col items-center justify-center border-2 border-dashed border-blue-300 hover:border-blue-500 bg-blue-50/40 hover:bg-blue-50 rounded-xl p-5 cursor-pointer transition text-center">
+                    <svg class="w-8 h-8 text-blue-600 mb-1.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+                    </svg>
+                    <span class="font-semibold text-slate-800 text-xs">Klik untuk pilih file spasial dari komputer</span>
+                    <span class="text-[11px] text-slate-500 mt-0.5">Mendukung: <b>.tif / .tiff (GeoTIFF / COG)</b>, <b>.zip (Shapefile)</b>, <b>.kml</b>, <b>.geojson</b></span>
+                    <input id="spatial-file-input" type="file" accept=".tif,.tiff,.zip,.kml,.geojson,.json,.ecw" class="hidden" onchange="handleSpatialFileSelect(this)">
+                </label>
+
+                <div id="selected-file-info" class="hidden p-2.5 rounded-lg bg-slate-100 border border-slate-200 text-xs flex items-center justify-between">
+                    <span id="selected-file-name" class="font-mono font-medium text-slate-800 truncate"></span>
+                    <span id="selected-file-size" class="text-[10px] text-slate-500 shrink-0 ml-2"></span>
                 </div>
+
                 <div class="grid grid-cols-2 gap-2">
                     <div>
-                        <label class="block text-[11px] font-semibold text-slate-700 mb-1">Tipe Geometri</label>
-                        <select id="new-layer-type" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
-                            <option value="polygon">Polygon</option>
-                            <option value="line">Polyline</option>
-                            <option value="point">Point</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-[11px] font-semibold text-slate-700 mb-1">Warna Simbologi</label>
+                        <label class="block text-[11px] font-semibold text-slate-700 mb-1">Warna Simbologi (Vektor)</label>
                         <input id="new-layer-color" type="color" value="#10b981" class="w-full h-8 border border-slate-300 rounded-lg p-0.5 bg-white cursor-pointer">
                     </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-700 mb-1">Opasitas Layer (%)</label>
+                        <input id="new-layer-opacity" type="number" value="85" min="10" max="100" class="w-full h-8 border border-slate-300 rounded-lg px-2.5 text-xs bg-white font-mono">
+                    </div>
+                </div>
+
+                <div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+                    <b>Catatan Format ECW:</b> File <code>.ecw</code> menggunakan format kompresi tertutup. Konversi ke <b>COG (<code>.tif</code>)</b> via GDAL/QGIS agar *pyramid* terbaca otomatis di browser.
                 </div>
             </div>
             <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
                 <button onclick="closeModal('modal-add-data')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-medium">Batal</button>
-                <button onclick="submitNewLayer()" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold">Tambahkan ke Peta</button>
+                <button id="btn-process-upload" onclick="processUploadedSpatialFile()" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-xs">Muat ke Layer Peta</button>
             </div>
         </div>
     </div>
 
     <!-- ===================================================================== -->
-    <!-- JAVASCRIPT LOGIC: INTERACTIVE MAP, TOOLS, LAYERS & STATE MANAGEMENT   -->
+    <!-- LAYER RIGHT-CLICK CONTEXT MENU & MODALS (Zoom, Editor, Symbology, Attr, Query, Delete) -->
+    <!-- ===================================================================== -->
+    <div id="layer-context-menu" class="hidden fixed z-[1200] w-52 bg-white rounded-xl shadow-float border border-slate-200 py-1.5 text-xs text-slate-700">
+        <div id="ctx-layer-header" class="px-3 py-1.5 border-b border-slate-100 font-bold text-slate-900 truncate text-[11px] bg-slate-50/80">
+            Nama Layer
+        </div>
+
+        <!-- 1. Zoom to Layer (Urutan Paling Atas) -->
+        <button onclick="ctxActionZoomToLayer()" class="w-full px-3 py-2 text-left hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 font-semibold text-blue-600 transition border-b border-slate-100">
+            <svg class="w-4 h-4 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                <polyline points="8 11 11 8 14 11"/><line x1="11" y1="8" x2="11" y2="14"/>
+            </svg>
+            <span>Zoom to Layer</span>
+        </button>
+
+        <!-- 2. Editor (Start/Stop Editing pada Layer ini) -->
+        <button id="ctx-btn-editor" onclick="ctxActionEditor()" class="w-full px-3 py-2 text-left hover:bg-emerald-50 hover:text-emerald-700 flex items-center gap-2.5 font-medium transition">
+            <svg class="w-4 h-4 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+            </svg>
+            <span id="ctx-editor-label">Editor (Start Editing)</span>
+        </button>
+
+        <!-- 3. Symbology -->
+        <button onclick="ctxActionSymbology()" class="w-full px-3 py-2 text-left hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 font-medium transition">
+            <svg class="w-4 h-4 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/>
+                <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>
+            </svg>
+            <span>Symbology...</span>
+        </button>
+
+        <!-- 4. Table of Attributes -->
+        <button onclick="ctxActionAttributes()" class="w-full px-3 py-2 text-left hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 font-medium transition">
+            <svg class="w-4 h-4 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="9" x2="9" y2="21"/>
+            </svg>
+            <span>Table of Attributes</span>
+        </button>
+
+        <!-- 5. Query -->
+        <button onclick="ctxActionQuery()" class="w-full px-3 py-2 text-left hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 font-medium transition">
+            <svg class="w-4 h-4 text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+            </svg>
+            <span>Query (Filter Atribut)</span>
+        </button>
+
+        <div class="my-1 border-t border-slate-100"></div>
+
+        <!-- 6. Delete Layer -->
+        <button onclick="ctxActionDeleteLayer()" class="w-full px-3 py-2 text-left hover:bg-rose-50 text-rose-600 flex items-center gap-2.5 font-semibold transition">
+            <svg class="w-4 h-4 text-rose-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+            </svg>
+            <span>Delete Layer</span>
+        </button>
+    </div>
+
+    <!-- MODAL SYMBOLOGY -->
+    <div id="modal-symbology" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-[1100] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-float border border-slate-200 w-full max-w-sm overflow-hidden">
+            <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                    <h3 class="font-bold text-slate-800 text-sm">Layer Symbology</h3>
+                    <p id="sym-layer-subtitle" class="text-[11px] text-slate-500">Atur gaya visual layer</p>
+                </div>
+                <button onclick="closeModal('modal-symbology')" class="text-slate-400 hover:text-slate-700 text-lg font-bold">&times;</button>
+            </div>
+            <div class="p-4 space-y-3">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-700 mb-1">Warna Utama / Fill</label>
+                        <input id="sym-color-input" type="color" value="#2563eb" class="w-full h-9 border border-slate-300 rounded-lg p-0.5 cursor-pointer bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-700 mb-1">Ketebalan Garis (px)</label>
+                        <input id="sym-weight-input" type="number" value="2" min="1" max="10" class="w-full h-9 border border-slate-300 rounded-lg px-2.5 font-mono text-xs">
+                    </div>
+                </div>
+                <div>
+                    <div class="flex justify-between text-[11px] font-semibold text-slate-700 mb-1">
+                        <span>Opasitas / Transparansi</span>
+                        <span id="sym-opacity-val" class="font-mono text-blue-600">80%</span>
+                    </div>
+                    <input id="sym-opacity-input" type="range" min="10" max="100" value="80" oninput="document.getElementById('sym-opacity-val').textContent = this.value + '%'" class="w-full accent-blue-600 cursor-pointer">
+                </div>
+            </div>
+            <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+                <button onclick="closeModal('modal-symbology')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-medium">Batal</button>
+                <button onclick="applySymbology()" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-xs">Terapkan Gaya</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL QUERY -->
+    <div id="modal-query" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-[1100] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-float border border-slate-200 w-full max-w-md overflow-hidden">
+            <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                    <h3 class="font-bold text-slate-800 text-sm">Query Builder (Select by Attributes)</h3>
+                    <p id="query-layer-subtitle" class="text-[11px] text-slate-500">Filter fitur berdasarkan nilai atribut</p>
+                </div>
+                <button onclick="closeModal('modal-query')" class="text-slate-400 hover:text-slate-700 text-lg font-bold">&times;</button>
+            </div>
+            <div class="p-4 space-y-3">
+                <div class="grid grid-cols-3 gap-2">
+                    <div>
+                        <label class="block text-[10px] font-semibold text-slate-600 mb-1">Kolom (Field)</label>
+                        <select id="query-field-select" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white"></select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-semibold text-slate-600 mb-1">Operator</label>
+                        <select id="query-op-select" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white font-mono">
+                            <option value="contains">CONTAINS</option>
+                            <option value="=">=</option>
+                            <option value="!=">!=</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-semibold text-slate-600 mb-1">Nilai (Value)</label>
+                        <input id="query-val-input" type="text" placeholder="Ketik nilai..." class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs">
+                    </div>
+                </div>
+            </div>
+            <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-between">
+                <button onclick="clearSelection(); closeModal('modal-query')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-medium">Reset Seleksi</button>
+                <div class="flex gap-2">
+                    <button onclick="closeModal('modal-query')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-medium">Tutup</button>
+                    <button onclick="executeLayerQuery()" class="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold shadow-xs">Jalankan Query</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- DRAWER: TABLE OF ATTRIBUTES -->
+    <div id="attribute-table-drawer" class="hidden fixed bottom-7 left-72 right-0 h-56 bg-white border-t-2 border-blue-600 shadow-float z-[900] flex flex-col">
+        <div class="px-4 py-2 bg-slate-100 border-b border-slate-200 flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-blue-600 text-white font-bold text-[10px]">TABLE OF ATTRIBUTES</span>
+                <span id="attr-table-title" class="font-bold text-slate-800 text-xs">Layer Name</span>
+                <span id="attr-table-count" class="text-[11px] font-mono text-slate-500">(0 fitur)</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="text-[10px] text-slate-500 hidden sm:inline">Klik baris untuk Zoom ke fitur</span>
+                <button onclick="document.getElementById('attribute-table-drawer').classList.add('hidden')" class="px-2 py-0.5 rounded bg-slate-200 hover:bg-rose-100 hover:text-rose-700 text-slate-700 font-bold text-xs">&times; Tutup</button>
+            </div>
+        </div>
+        <div class="flex-1 overflow-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead id="attr-table-head" class="bg-slate-50 sticky top-0 border-b border-slate-200 text-[11px] font-semibold text-slate-600 uppercase"></thead>
+                <tbody id="attr-table-body" class="divide-y divide-slate-100 font-mono text-[11px]"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- JAVASCRIPT LOGIC                                                      -->
     <!-- ===================================================================== -->
     <script>
         // --- 1. APPLICATION STATE ---
@@ -1111,12 +1071,7 @@
             activeTool: 'pan',
             selectMode: 'select-rect',
             snappingEnabled: true,
-            snapTypes: {
-                point: true,
-                end: true,
-                vertex: true,
-                edge: false
-            },
+            snapTypes: { point: true, end: true, vertex: true, edge: false },
             editorActive: false,
             activeEditorTool: null,
             selectedFeatures: [],
@@ -1134,7 +1089,10 @@
             selectedGeoTool: 'Buffer'
         };
 
-        // --- 2. INITIALIZE LEAFLET MAP ---
+        let contextTargetLayerId = null;
+        let activeEditingLayerId = null;
+
+        // --- 2. INITIALIZE LEAFLET MAP & PROJ4 ---
         const initialCenter = [-6.215, 106.885];
         const initialZoom = 11;
 
@@ -1145,7 +1103,6 @@
             boxZoom: false
         });
 
-        // Tile Layers (Gratis & Bebas Watermark API Key)
         const basemaps = {
             osm: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 attribution: '&copy; OpenStreetMap Contributors | TDAHUB WebGIS',
@@ -1163,7 +1120,40 @@
 
         let currentBasemap = basemaps.osm.addTo(map);
 
-        // --- 3. SAMPLE VECTOR LAYERS (Batas Administrasi, Jaringan Jalan, Titik Fasilitas) ---
+        // Definisi Proj4 untuk Seluruh Zona UTM Indonesia & TM-3
+        if (typeof proj4 !== 'undefined') {
+            proj4.defs([
+                ['EPSG:4326', '+proj=longlat +datum=WGS84 +no_defs'],
+                ['EPSG:3857', '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs'],
+                ['EPSG:32646', '+proj=utm +zone=46 +datum=WGS84 +units=m +no_defs'],
+                ['EPSG:32746', '+proj=utm +zone=46 +south +datum=WGS84 +units=m +no_defs'],
+                ['EPSG:32647', '+proj=utm +zone=47 +datum=WGS84 +units=m +no_defs'],
+                ['EPSG:32747', '+proj=utm +zone=47 +south +datum=WGS84 +units=m +no_defs'],
+                ['EPSG:32648', '+proj=utm +zone=48 +datum=WGS84 +units=m +no_defs'],
+                ['EPSG:32748', '+proj=utm +zone=48 +south +datum=WGS84 +units=m +no_defs'],
+                ['EPSG:32649', '+proj=utm +zone=49 +datum=WGS84 +units=m +no_defs'],
+                ['EPSG:32749', '+proj=utm +zone=49 +south +datum=WGS84 +units=m +no_defs'],
+                ['EPSG:32650', '+proj=utm +zone=50 +datum=WGS84 +units=m +no_defs'],
+                ['EPSG:32750', '+proj=utm +zone=50 +south +datum=WGS84 +units=m +no_defs'],
+                ['EPSG:32751', '+proj=utm +zone=51 +south +datum=WGS84 +units=m +no_defs'],
+                ['EPSG:32752', '+proj=utm +zone=52 +south +datum=WGS84 +units=m +no_defs'],
+                ['EPSG:32753', '+proj=utm +zone=53 +south +datum=WGS84 +units=m +no_defs'],
+                ['EPSG:32754', '+proj=utm +zone=54 +south +datum=WGS84 +units=m +no_defs'],
+                ['EPSG:23834', '+proj=tmerc +lat_0=0 +lon_0=106.5 +k=0.9999 +x_0=200000 +y_0=1500000 +ellps=WGS84 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs']
+            ]);
+        }
+
+        function formatProjectedCoords(lat, lng, targetEpsg) {
+            if (targetEpsg === 'EPSG:4326' || typeof proj4 === 'undefined') {
+                const latDir = lat >= 0 ? 'N' : 'S';
+                const lngDir = lng >= 0 ? 'E' : 'W';
+                return `${Math.abs(lat).toFixed(6)}° ${latDir}, ${Math.abs(lng).toFixed(6)}° ${lngDir}`;
+            }
+            const [easting, northing] = proj4('EPSG:4326', targetEpsg, [lng, lat]);
+            return `${easting.toLocaleString('en-US', { maximumFractionDigits: 2 })} mE, ${northing.toLocaleString('en-US', { maximumFractionDigits: 2 })} mN`;
+        }
+
+        // --- 3. SAMPLE VECTOR LAYERS ---
         const adminLayerGroup = L.layerGroup().addTo(map);
         const roadLayerGroup = L.layerGroup().addTo(map);
         const facilityLayerGroup = L.layerGroup().addTo(map);
@@ -1173,107 +1163,43 @@
 
         const allInteractiveFeatures = [];
 
-        // Sample Polygons: Batas Administrasi
         const adminPolygons = [
-            {
-                name: 'Kec. Bekasi Selatan',
-                kode: '32.75.04',
-                luas: '14.96 km²',
-                coords: [
-                    [-6.235, 106.965], [-6.235, 107.015], [-6.275, 107.015], [-6.275, 106.965]
-                ]
-            },
-            {
-                name: 'Kec. Cakung — Jakarta Timur',
-                kode: '31.75.06',
-                luas: '42.47 km²',
-                coords: [
-                    [-6.165, 106.915], [-6.165, 106.965], [-6.225, 106.965], [-6.225, 106.915]
-                ]
-            },
-            {
-                name: 'Kec. Setiabudi — Jakarta Selatan',
-                kode: '31.74.02',
-                luas: '8.85 km²',
-                coords: [
-                    [-6.202, 106.815], [-6.202, 106.850], [-6.235, 106.850], [-6.235, 106.815]
-                ]
-            }
+            { name: 'Kec. Bekasi Selatan', kode: '32.75.04', luas: '14.96 km²', coords: [[-6.235, 106.965], [-6.235, 107.015], [-6.275, 107.015], [-6.275, 106.965]] },
+            { name: 'Kec. Cakung — Jakarta Timur', kode: '31.75.06', luas: '42.47 km²', coords: [[-6.165, 106.915], [-6.165, 106.965], [-6.225, 106.965], [-6.225, 106.915]] },
+            { name: 'Kec. Setiabudi — Jakarta Selatan', kode: '31.74.02', luas: '8.85 km²', coords: [[-6.202, 106.815], [-6.202, 106.850], [-6.235, 106.850], [-6.235, 106.815]] }
         ];
 
         adminPolygons.forEach((item, idx) => {
             const poly = L.polygon(item.coords, {
-                color: '#3b82f6',
-                weight: 2,
-                fillColor: '#93c5fd',
-                fillOpacity: 0.22
+                color: '#3b82f6', weight: 2, fillColor: '#93c5fd', fillOpacity: 0.22
             }).addTo(adminLayerGroup);
 
             poly.featureMeta = {
-                id: `ADM-${idx + 1}`,
-                layer: 'Batas Administrasi',
-                name: item.name,
-                type: 'Polygon',
+                id: `ADM-${idx + 1}`, layer: 'Batas Administrasi', name: item.name, kode: item.kode, luas: item.luas, type: 'Polygon',
                 defaultStyle: { color: '#3b82f6', weight: 2, fillColor: '#93c5fd', fillOpacity: 0.22 }
             };
 
-            poly.bindPopup(`
-                <div class="text-xs space-y-1">
-                    <div class="font-bold text-slate-800">${item.name}</div>
-                    <div class="text-slate-500">Layer: Batas Administrasi</div>
-                    <div class="font-mono text-[11px] bg-slate-100 px-2 py-1 rounded">Kode: ${item.kode} • Luas: ${item.luas}</div>
-                </div>
-            `);
-
+            poly.bindPopup(`<div class="text-xs space-y-1"><div class="font-bold text-slate-800">${item.name}</div><div class="text-slate-500">Layer: Batas Administrasi</div><div class="font-mono text-[11px] bg-slate-100 px-2 py-1 rounded">Kode: ${item.kode} • Luas: ${item.luas}</div></div>`);
             poly.on('click', (e) => handleFeatureClick(e, poly));
             allInteractiveFeatures.push(poly);
         });
 
-        // Sample Polylines: Jaringan Jalan
         const roadLines = [
-            {
-                name: 'Tol Jakarta - Cikampek',
-                kelas: 'Jalan Tol Arteri',
-                coords: [
-                    [-6.245, 106.875], [-6.248, 106.935], [-6.252, 106.995], [-6.262, 107.045]
-                ]
-            },
-            {
-                name: 'Jl. Jenderal Sudirman — Thamrin',
-                kelas: 'Arteri Primer',
-                coords: [
-                    [-6.185, 106.823], [-6.208, 106.822], [-6.228, 106.805]
-                ]
-            }
+            { name: 'Tol Jakarta - Cikampek', kelas: 'Jalan Tol Arteri', coords: [[-6.245, 106.875], [-6.248, 106.935], [-6.252, 106.995], [-6.262, 107.045]] },
+            { name: 'Jl. Jenderal Sudirman — Thamrin', kelas: 'Arteri Primer', coords: [[-6.185, 106.823], [-6.208, 106.822], [-6.228, 106.805]] }
         ];
 
         roadLines.forEach((item, idx) => {
-            const line = L.polyline(item.coords, {
-                color: '#f97316',
-                weight: 4,
-                opacity: 0.85
-            }).addTo(roadLayerGroup);
-
+            const line = L.polyline(item.coords, { color: '#f97316', weight: 4, opacity: 0.85 }).addTo(roadLayerGroup);
             line.featureMeta = {
-                id: `RD-${idx + 1}`,
-                layer: 'Jaringan Jalan',
-                name: item.name,
-                type: 'Polyline',
+                id: `RD-${idx + 1}`, layer: 'Jaringan Jalan', name: item.name, kelas: item.kelas, type: 'Polyline',
                 defaultStyle: { color: '#f97316', weight: 4, opacity: 0.85 }
             };
-
-            line.bindPopup(`
-                <div class="text-xs space-y-1">
-                    <div class="font-bold text-slate-800">${item.name}</div>
-                    <div class="text-slate-500">Kelas: ${item.kelas}</div>
-                </div>
-            `);
-
+            line.bindPopup(`<div class="text-xs space-y-1"><div class="font-bold text-slate-800">${item.name}</div><div class="text-slate-500">Kelas: ${item.kelas}</div></div>`);
             line.on('click', (e) => handleFeatureClick(e, line));
             allInteractiveFeatures.push(line);
         });
 
-        // Sample Points: Titik Fasilitas
         const facilities = [
             { name: 'Stasiun Bekasi Kota', kategori: 'Transportasi', lat: -6.2363, lon: 106.9992 },
             { name: 'Monumen Nasional (Monas)', kategori: 'Landmark Publik', lat: -6.1754, lon: 106.8272 },
@@ -1284,35 +1210,20 @@
 
         facilities.forEach((fac, idx) => {
             const marker = L.circleMarker([fac.lat, fac.lon], {
-                radius: 7,
-                color: '#ffffff',
-                weight: 2,
-                fillColor: '#2563eb',
-                fillOpacity: 0.95
+                radius: 7, color: '#ffffff', weight: 2, fillColor: '#2563eb', fillOpacity: 0.95
             }).addTo(facilityLayerGroup);
 
             marker.featureMeta = {
-                id: `FAC-${idx + 1}`,
-                layer: 'Titik Fasilitas',
-                name: fac.name,
-                type: 'Point',
+                id: `FAC-${idx + 1}`, layer: 'Titik Fasilitas', name: fac.name, kategori: fac.kategori, type: 'Point',
                 latlng: L.latLng(fac.lat, fac.lon),
                 defaultStyle: { color: '#ffffff', weight: 2, fillColor: '#2563eb', fillOpacity: 0.95 }
             };
 
-            marker.bindPopup(`
-                <div class="text-xs space-y-1">
-                    <div class="font-bold text-slate-800">${fac.name}</div>
-                    <div class="text-slate-500">Kategori: ${fac.kategori}</div>
-                    <div class="font-mono text-[10px] text-slate-600">${fac.lat.toFixed(4)}, ${fac.lon.toFixed(4)}</div>
-                </div>
-            `);
-
+            marker.bindPopup(`<div class="text-xs space-y-1"><div class="font-bold text-slate-800">${fac.name}</div><div class="text-slate-500">Kategori: ${fac.kategori}</div><div class="font-mono text-[10px] text-slate-600">${fac.lat.toFixed(4)}, ${fac.lon.toFixed(4)}</div></div>`);
             marker.on('click', (e) => handleFeatureClick(e, marker));
             allInteractiveFeatures.push(marker);
         });
 
-        // Layer Registry for Sidebar
         const layersRegistry = [
             { id: 'lyr-facility', name: 'Titik Fasilitas', type: 'point', color: '#2563eb', count: 5, visible: true, group: facilityLayerGroup },
             { id: 'lyr-road', name: 'Jaringan Jalan', type: 'line', color: '#f97316', count: 2, visible: true, group: roadLayerGroup },
@@ -1320,7 +1231,7 @@
             { id: 'lyr-basemap', name: 'Basemap Peta Dasar', type: 'raster', color: '#94a3b8', count: 1, visible: true, group: null }
         ];
 
-        // --- 4. RENDER SIDEBAR LAYERS ---
+        // --- 4. RENDER SIDEBAR LAYERS & RIGHT-CLICK CONTEXT MENU ---
         function renderLayersList(filterText = '') {
             const container = document.getElementById('layers-list-container');
             container.innerHTML = '';
@@ -1339,15 +1250,29 @@
                     symbolHTML = `<svg class="w-3.5 h-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`;
                 }
 
+                const isEditingThis = state.editorActive && activeEditingLayerId === layer.id;
+
                 const row = document.createElement('div');
-                row.className = 'flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-100/80 transition group';
+                row.className = `flex items-center justify-between px-2 py-1.5 rounded-lg transition group cursor-context-menu ${
+                    isEditingThis ? 'bg-emerald-50 border border-emerald-300' : 'hover:bg-slate-100/80'
+                }`;
+                row.title = 'Klik kanan untuk opsi Layer (Zoom to Layer, Editor, Symbology, Attributes, Query, Delete)';
+
+                row.oncontextmenu = (e) => {
+                    e.preventDefault();
+                    openLayerContextMenu(e, layer.id);
+                };
+
                 row.innerHTML = `
                     <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
                         <input type="checkbox" ${layer.visible ? 'checked' : ''} onchange="toggleLayerVisibility('${layer.id}')" class="rounded text-blue-600 focus:ring-blue-500 cursor-pointer">
                         <span class="flex items-center justify-center w-4 shrink-0">${symbolHTML}</span>
                         <span class="truncate text-xs font-medium ${layer.visible ? 'text-slate-800' : 'text-slate-400 line-through'}">${layer.name}</span>
                     </label>
-                    <span class="text-[10px] font-mono text-slate-400 bg-slate-100 px-1.5 py-0.2 rounded">${layer.count}</span>
+                    <div class="flex items-center gap-1 shrink-0">
+                        ${isEditingThis ? '<span class="px-1.5 py-0.2 rounded bg-emerald-600 text-white text-[9px] font-bold tracking-wide">EDITING</span>' : ''}
+                        <span class="text-[10px] font-mono text-slate-400 bg-slate-100 px-1.5 py-0.2 rounded">${layer.count}</span>
+                    </div>
                 `;
                 container.appendChild(row);
             });
@@ -1370,11 +1295,259 @@
             recordHistory(`${layer.visible ? 'Tampilkan' : 'Sembunyikan'} Layer: ${layer.name}`);
         }
 
-        function filterLayers(val) {
-            renderLayersList(val);
+        function filterLayers(val) { renderLayersList(val); }
+
+        // --- LAYER CONTEXT MENU & 6 AKSI UTAMA ---
+        function openLayerContextMenu(e, layerId) {
+            const layer = layersRegistry.find(l => l.id === layerId);
+            if (!layer) return;
+
+            contextTargetLayerId = layerId;
+            const menu = document.getElementById('layer-context-menu');
+            document.getElementById('ctx-layer-header').textContent = layer.name;
+
+            const isEditingThis = state.editorActive && activeEditingLayerId === layerId;
+            document.getElementById('ctx-editor-label').textContent = isEditingThis
+                ? 'Stop Editing Layer'
+                : 'Editor (Start Editing)';
+
+            const isRaster = layer.type === 'raster';
+            document.getElementById('ctx-btn-editor').disabled = isRaster;
+            document.getElementById('ctx-btn-editor').classList.toggle('opacity-40', isRaster);
+
+            menu.classList.remove('hidden');
+            const menuWidth = 210;
+            const menuHeight = 240;
+            const posX = Math.min(e.clientX, window.innerWidth - menuWidth - 10);
+            const posY = Math.min(e.clientY, window.innerHeight - menuHeight - 10);
+            menu.style.left = `${posX}px`;
+            menu.style.top = `${posY}px`;
         }
 
-        // --- 5. RIBBON & TOOLBAR INTERACTIONS (Bagian 1 - 24) ---
+        function closeLayerContextMenu() {
+            const menu = document.getElementById('layer-context-menu');
+            if (menu) menu.classList.add('hidden');
+        }
+
+        // 1. ZOOM TO LAYER
+        function ctxActionZoomToLayer() {
+            closeLayerContextMenu();
+            const layer = layersRegistry.find(l => l.id === contextTargetLayerId);
+            if (!layer) return;
+
+            if (!layer.visible) toggleLayerVisibility(layer.id);
+
+            const bounds = getLayerBounds(layer);
+            if (bounds && bounds.isValid()) {
+                map.flyToBounds(bounds, { padding: [40, 40], duration: 0.7 });
+                recordHistory(`Zoom to Layer: ${layer.name}`);
+                showToast(`Zoom ke cakupan layer "${layer.name}"`, 'info');
+            } else {
+                showToast(`Layer "${layer.name}" tidak memiliki batas koordinat spesifik.`, 'info');
+            }
+        }
+
+        // 2. EDITOR (Aktifkan Editor Tools khusus layer ini)
+        function ctxActionEditor() {
+            closeLayerContextMenu();
+            const layer = layersRegistry.find(l => l.id === contextTargetLayerId);
+            if (!layer || layer.type === 'raster') return;
+
+            if (state.editorActive && activeEditingLayerId === layer.id) {
+                activeEditingLayerId = null;
+                toggleEditingSession();
+            } else {
+                activeEditingLayerId = layer.id;
+                if (!state.editorActive) {
+                    toggleEditingSession();
+                } else {
+                    showToast(`Target editing pindah ke layer "${layer.name}"`, 'success');
+                }
+                renderLayersList();
+            }
+        }
+
+        // 3. SYMBOLOGY
+        function ctxActionSymbology() {
+            closeLayerContextMenu();
+            const layer = layersRegistry.find(l => l.id === contextTargetLayerId);
+            if (!layer) return;
+
+            document.getElementById('sym-layer-subtitle').textContent = `Layer: ${layer.name}`;
+            document.getElementById('sym-color-input').value = layer.color || '#2563eb';
+            document.getElementById('modal-symbology').classList.remove('hidden');
+        }
+
+        function applySymbology() {
+            const layer = layersRegistry.find(l => l.id === contextTargetLayerId);
+            if (!layer) return;
+
+            const newColor = document.getElementById('sym-color-input').value;
+            const newWeight = parseInt(document.getElementById('sym-weight-input').value, 10) || 2;
+            const newOpacity = (parseInt(document.getElementById('sym-opacity-input').value, 10) || 80) / 100;
+
+            layer.color = newColor;
+
+            if (layer.group) {
+                layer.group.eachLayer(sub => {
+                    if (typeof sub.setStyle === 'function') {
+                        sub.setStyle({
+                            color: newColor, weight: newWeight, fillColor: newColor,
+                            fillOpacity: newOpacity * 0.45, opacity: newOpacity
+                        });
+                    } else if (typeof sub.setOpacity === 'function') {
+                        sub.setOpacity(newOpacity);
+                    }
+                });
+            }
+
+            renderLayersList();
+            closeModal('modal-symbology');
+            recordHistory(`Ubah Symbology: ${layer.name}`);
+            showToast(`Simbologi "${layer.name}" berhasil diperbarui`, 'success');
+        }
+
+        // 4. TABLE OF ATTRIBUTES
+        function extractLayerAttributes(layer) {
+            const rows = [];
+            if (!layer || !layer.group) return rows;
+
+            layer.group.eachLayer(sub => {
+                if (sub.eachLayer) {
+                    sub.eachLayer(featLyr => {
+                        const props = featLyr.feature?.properties || featLyr.featureMeta || { nama: layer.name };
+                        rows.push({ props, leafletLayer: featLyr });
+                    });
+                } else {
+                    const props = sub.feature?.properties || sub.featureMeta || { nama: layer.name };
+                    rows.push({ props, leafletLayer: sub });
+                }
+            });
+            return rows;
+        }
+
+        function ctxActionAttributes() {
+            closeLayerContextMenu();
+            const layer = layersRegistry.find(l => l.id === contextTargetLayerId);
+            if (!layer) return;
+
+            const records = extractLayerAttributes(layer);
+            const drawer = document.getElementById('attribute-table-drawer');
+            const thead = document.getElementById('attr-table-head');
+            const tbody = document.getElementById('attr-table-body');
+
+            document.getElementById('attr-table-title').textContent = layer.name;
+            document.getElementById('attr-table-count').textContent = `(${records.length} fitur)`;
+
+            if (records.length === 0) {
+                thead.innerHTML = '<tr><th class="px-3 py-2">Info</th></tr>';
+                tbody.innerHTML = '<tr><td class="px-3 py-3 text-slate-500">Layer raster atau tidak memiliki tabel atribut.</td></tr>';
+            } else {
+                const keys = Object.keys(records[0].props).filter(k => typeof records[0].props[k] !== 'object');
+                thead.innerHTML = `<tr><th class="px-3 py-2 w-10">#</th>${keys.map(k => `<th class="px-3 py-2">${k}</th>`).join('')}</tr>`;
+
+                tbody.innerHTML = '';
+                records.forEach((rec, idx) => {
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-blue-50 cursor-pointer transition';
+                    tr.onclick = () => {
+                        clearSelection();
+                        highlightFeature(rec.leafletLayer);
+                        if (rec.leafletLayer.getBounds) map.flyToBounds(rec.leafletLayer.getBounds(), { maxZoom: 15 });
+                        else if (rec.leafletLayer.getLatLng) map.flyTo(rec.leafletLayer.getLatLng(), 15);
+                        if (rec.leafletLayer.openPopup) rec.leafletLayer.openPopup();
+                    };
+                    tr.innerHTML = `<td class="px-3 py-1.5 text-slate-400">${idx + 1}</td>${keys.map(k => `<td class="px-3 py-1.5 text-slate-800">${rec.props[k] ?? '-'}</td>`).join('')}`;
+                    tbody.appendChild(tr);
+                });
+            }
+
+            drawer.classList.remove('hidden');
+        }
+
+        // 5. QUERY (SELECT BY ATTRIBUTES)
+        function ctxActionQuery() {
+            closeLayerContextMenu();
+            const layer = layersRegistry.find(l => l.id === contextTargetLayerId);
+            if (!layer) return;
+
+            const records = extractLayerAttributes(layer);
+            const fieldSelect = document.getElementById('query-field-select');
+            fieldSelect.innerHTML = '';
+
+            if (records.length > 0) {
+                const keys = Object.keys(records[0].props).filter(k => typeof records[0].props[k] !== 'object');
+                keys.forEach(k => {
+                    const opt = document.createElement('option');
+                    opt.value = k; opt.textContent = k;
+                    fieldSelect.appendChild(opt);
+                });
+            }
+
+            document.getElementById('query-layer-subtitle').textContent = `Target Layer: ${layer.name}`;
+            document.getElementById('modal-query').classList.remove('hidden');
+        }
+
+        function executeLayerQuery() {
+            const layer = layersRegistry.find(l => l.id === contextTargetLayerId);
+            if (!layer) return;
+
+            const field = document.getElementById('query-field-select').value;
+            const op = document.getElementById('query-op-select').value;
+            const val = document.getElementById('query-val-input').value.trim().toLowerCase();
+
+            if (!val) {
+                showToast('Masukkan nilai kriteria query terlebih dahulu', 'error');
+                return;
+            }
+
+            clearSelection();
+            const records = extractLayerAttributes(layer);
+            let matchCount = 0;
+
+            records.forEach(rec => {
+                const cellVal = String(rec.props[field] ?? '').toLowerCase();
+                let isMatch = false;
+                if (op === 'contains') isMatch = cellVal.includes(val);
+                else if (op === '=') isMatch = cellVal === val;
+                else if (op === '!=') isMatch = cellVal !== val;
+
+                if (isMatch) {
+                    highlightFeature(rec.leafletLayer);
+                    matchCount++;
+                }
+            });
+
+            closeModal('modal-query');
+            recordHistory(`Query (${layer.name}): ${field} ${op} "${val}" (${matchCount} hasil)`);
+            showToast(`Ditemukan ${matchCount} fitur yang sesuai kriteria query`, matchCount > 0 ? 'success' : 'info');
+        }
+
+        // 6. DELETE LAYER
+        function ctxActionDeleteLayer() {
+            closeLayerContextMenu();
+            const idx = layersRegistry.findIndex(l => l.id === contextTargetLayerId);
+            if (idx === -1) return;
+
+            const layer = layersRegistry[idx];
+            if (layer.id === 'lyr-basemap') {
+                showToast('Basemap dasar tidak dapat dihapus (gunakan checkbox untuk menyembunyikan)', 'error');
+                return;
+            }
+
+            if (layer.group) map.removeLayer(layer.group);
+            if (activeEditingLayerId === layer.id && state.editorActive) {
+                activeEditingLayerId = null;
+                toggleEditingSession();
+            }
+
+            layersRegistry.splice(idx, 1);
+            renderLayersList();
+            recordHistory(`Hapus Layer: ${layer.name}`);
+            showToast(`Layer "${layer.name}" telah dihapus`, 'info');
+        }
+
+        // --- 5. RIBBON & TOOLBAR INTERACTIONS ---
         function setMapTool(toolName) {
             state.activeTool = toolName;
             closeAllDropdowns();
@@ -1388,9 +1561,7 @@
             wrapper.classList.remove('cursor-pan', 'cursor-crosshair', 'cursor-zoom-in', 'cursor-zoom-out', 'cursor-select');
 
             const rulerCard = document.getElementById('ruler-overlay-card');
-            if (toolName !== 'ruler') {
-                rulerCard.classList.add('hidden');
-            }
+            if (toolName !== 'ruler') rulerCard.classList.add('hidden');
 
             let label = 'Pan / Geser';
             if (toolName === 'pan') {
@@ -1433,14 +1604,42 @@
             showToast(`Mode seleksi diubah ke ${mode === 'select-rect' ? 'Rectangle' : 'Polygon'}`, 'info');
         }
 
+        // Helper: Ambil Bounds dari Satu Layer (Vektor maupun Raster GeoTIFF/COG)
+        function getLayerBounds(layerObj) {
+            if (!layerObj || !layerObj.group) return null;
+            let bounds = L.latLngBounds([]);
+
+            layerObj.group.eachLayer(subLayer => {
+                if (typeof subLayer.getBounds === 'function') {
+                    const b = subLayer.getBounds();
+                    if (b && b.isValid()) bounds.extend(b);
+                } else if (typeof subLayer.getLatLng === 'function') {
+                    bounds.extend(subLayer.getLatLng());
+                }
+            });
+
+            return bounds.isValid() ? bounds : null;
+        }
+
+        // 4: Full Extent — Dinamis mencakup SEMUA layer yang sedang aktif (termasuk data baru)
         function zoomFullExtent() {
-            const bounds = L.latLngBounds([
-                [-6.280, 106.800],
-                [-6.160, 107.050]
-            ]);
-            map.flyToBounds(bounds, { padding: [30, 30], duration: 0.7 });
-            recordHistory('Full Extent (Zoom ke semua layer)');
-            showToast('Menampilkan seluruh cakupan layer aktif (Full Extent)', 'info');
+            let combinedBounds = L.latLngBounds([]);
+
+            layersRegistry.forEach(layer => {
+                if (layer.visible && layer.group) {
+                    const b = getLayerBounds(layer);
+                    if (b) combinedBounds.extend(b);
+                }
+            });
+
+            if (combinedBounds.isValid()) {
+                map.flyToBounds(combinedBounds, { padding: [35, 35], duration: 0.7 });
+                recordHistory('Full Extent (Semua layer aktif)');
+                showToast('Menampilkan cakupan seluruh layer aktif (Full Extent)', 'info');
+            } else {
+                map.flyTo(initialCenter, initialZoom);
+                showToast('Tidak ada layer aktif yang memiliki geometri.', 'info');
+            }
         }
 
         function fixedZoom(delta) {
@@ -1469,12 +1668,7 @@
             if (state.selectedFeatures.includes(feature)) return;
             state.selectedFeatures.push(feature);
             if (feature.setStyle) {
-                feature.setStyle({
-                    color: '#06b6d4',
-                    weight: 4,
-                    fillColor: '#22d3ee',
-                    fillOpacity: 0.45
-                });
+                feature.setStyle({ color: '#06b6d4', weight: 4, fillColor: '#22d3ee', fillOpacity: 0.45 });
             }
             updateSelectionCounter();
         }
@@ -1483,11 +1677,11 @@
             if (state.activeTool.startsWith('select')) {
                 L.DomEvent.stopPropagation(e);
                 highlightFeature(feature);
-                showToast(`Terpilih: ${feature.featureMeta.name}`, 'success');
+                showToast(`Terpilih: ${feature.featureMeta?.name || 'Fitur'}`, 'success');
             } else if (state.editorActive && state.activeEditorTool) {
                 L.DomEvent.stopPropagation(e);
-                showToast(`[${state.activeEditorTool}] diterapkan pada ${feature.featureMeta.name}`, 'info');
-                recordHistory(`Edit (${state.activeEditorTool}): ${feature.featureMeta.name}`);
+                showToast(`[${state.activeEditorTool}] diterapkan pada ${feature.featureMeta?.name || 'Fitur'}`, 'info');
+                recordHistory(`Edit (${state.activeEditorTool})`);
             }
         }
 
@@ -1500,9 +1694,7 @@
                 dragStartLatLng = e.latlng;
                 tempBoxLayer = L.rectangle([dragStartLatLng, dragStartLatLng], {
                     color: state.activeTool === 'zoom-in' ? '#2563eb' : '#0891b2',
-                    weight: 1.5,
-                    dashArray: '4 4',
-                    fillOpacity: 0.15
+                    weight: 1.5, dashArray: '4 4', fillOpacity: 0.15
                 }).addTo(selectionOverlayGroup);
             }
         });
@@ -1512,12 +1704,11 @@
             const lng = e.latlng.lng;
             const latDir = lat >= 0 ? 'N' : 'S';
             const lngDir = lng >= 0 ? 'E' : 'W';
-            document.getElementById('status-coords-dd').textContent = `${Math.abs(lat).toFixed(5)}° ${latDir}, ${Math.abs(lng).toFixed(5)}° ${lngDir}`;
 
-            const x = (lng * 20037508.34 / 180).toFixed(0);
-            let y = Math.log(Math.tan((90 + lat) * Math.PI / 360)) / (Math.PI / 180);
-            y = (y * 20037508.34 / 180).toFixed(0);
-            document.getElementById('status-coords-m').textContent = `(${x} mE, ${y} mN)`;
+            document.getElementById('status-coords-dd').textContent =
+                `${Math.abs(lat).toFixed(5)}° ${latDir}, ${Math.abs(lng).toFixed(5)}° ${lngDir}`;
+            document.getElementById('status-coords-m').textContent =
+                `[${state.crsCode}: ${formatProjectedCoords(lat, lng, state.crsCode)}]`;
 
             if (dragStartLatLng && tempBoxLayer) {
                 tempBoxLayer.setBounds(L.latLngBounds(dragStartLatLng, e.latlng));
@@ -1528,9 +1719,7 @@
                 let snappedPoint = null;
                 facilities.forEach(fac => {
                     const pt = map.latLngToContainerPoint([fac.lat, fac.lon]);
-                    if (pt.distanceTo(e.containerPoint) < 18) {
-                        snappedPoint = fac;
-                    }
+                    if (pt.distanceTo(e.containerPoint) < 18) snappedPoint = fac;
                 });
 
                 if (snappedPoint) {
@@ -1576,26 +1765,16 @@
         });
 
         map.on('click', (e) => {
-            if (state.activeTool === 'zoom-out') {
-                map.setView(e.latlng, map.getZoom() - 1);
-            }
-
+            if (state.activeTool === 'zoom-out') map.setView(e.latlng, map.getZoom() - 1);
             if (state.activeTool === 'ruler') {
                 state.rulerPoints.push(e.latlng);
                 updateRulerGraphics();
             }
-
             if (state.activeTool === 'select-poly') {
                 state.polySelectPoints.push(e.latlng);
                 selectionOverlayGroup.clearLayers();
                 if (state.polySelectPoints.length >= 3) {
-                    const poly = L.polygon(state.polySelectPoints, {
-                        color: '#4f46e5',
-                        weight: 2,
-                        dashArray: '4 4',
-                        fillOpacity: 0.15
-                    }).addTo(selectionOverlayGroup);
-
+                    const poly = L.polygon(state.polySelectPoints, { color: '#4f46e5', weight: 2, dashArray: '4 4', fillOpacity: 0.15 }).addTo(selectionOverlayGroup);
                     const polyBounds = poly.getBounds();
                     allInteractiveFeatures.forEach(feat => {
                         const fb = feat.getBounds ? feat.getBounds() : L.latLngBounds([feat.getLatLng(), feat.getLatLng()]);
@@ -1611,19 +1790,11 @@
             rulerLayerGroup.clearLayers();
             if (state.rulerPoints.length === 0) return;
 
-            L.polyline(state.rulerPoints, {
-                color: '#d97706',
-                weight: 3,
-                dashArray: '6 4'
-            }).addTo(rulerLayerGroup);
-
+            L.polyline(state.rulerPoints, { color: '#d97706', weight: 3, dashArray: '6 4' }).addTo(rulerLayerGroup);
             state.rulerPoints.forEach((pt, i) => {
                 L.circleMarker(pt, {
-                    radius: 4.5,
-                    color: '#ffffff',
-                    weight: 1.5,
-                    fillColor: i === state.rulerPoints.length - 1 ? '#dc2626' : '#d97706',
-                    fillOpacity: 1
+                    radius: 4.5, color: '#ffffff', weight: 1.5,
+                    fillColor: i === state.rulerPoints.length - 1 ? '#dc2626' : '#d97706', fillOpacity: 1
                 }).addTo(rulerLayerGroup);
             });
 
@@ -1639,8 +1810,7 @@
         }
 
         function formatDistance(meters) {
-            if (meters < 1000) return `${meters.toFixed(1)} m`;
-            return `${(meters / 1000).toFixed(2)} km`;
+            return meters < 1000 ? `${meters.toFixed(1)} m` : `${(meters / 1000).toFixed(2)} km`;
         }
 
         function clearRuler() {
@@ -1661,8 +1831,7 @@
 
             const barMeters = metersPerPixel * 96;
             document.getElementById('scale-bar-label').textContent = barMeters >= 1000
-                ? `${(barMeters / 1000).toFixed(1)} km`
-                : `${Math.round(barMeters)} m`;
+                ? `${(barMeters / 1000).toFixed(1)} km` : `${Math.round(barMeters)} m`;
         }
 
         map.on('zoomend moveend', updateScaleStatus);
@@ -1675,14 +1844,10 @@
             const pill = document.getElementById('status-snap-pill');
 
             if (state.snappingEnabled) {
-                btn.classList.add('active');
-                label.textContent = 'Snap ON';
-                pill.textContent = 'Snap: ON';
+                btn.classList.add('active'); label.textContent = 'Snap ON'; pill.textContent = 'Snap: ON';
                 pill.className = 'px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold';
             } else {
-                btn.classList.remove('active');
-                label.textContent = 'Snap OFF';
-                pill.textContent = 'Snap: OFF';
+                btn.classList.remove('active'); label.textContent = 'Snap OFF'; pill.textContent = 'Snap: OFF';
                 pill.className = 'px-1.5 py-0.2 rounded bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-semibold';
             }
             showToast(`Snapping ${state.snappingEnabled ? 'diaktifkan' : 'dinonaktifkan'}`, 'info');
@@ -1718,6 +1883,7 @@
                 showToast('Sesi Editor Vektor dimulai. Tool editing (16–23) aktif.', 'success');
                 recordHistory('Start Editing Session');
             } else {
+                activeEditingLayerId = null;
                 dot.className = 'w-2 h-2 rounded-full bg-slate-400 absolute -top-0.5 -right-1 ring-2 ring-white';
                 toggleText.textContent = 'Start Editing';
                 toggleIcon.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
@@ -1733,6 +1899,7 @@
                 showToast('Sesi Editor Vektor dihentikan.', 'info');
                 recordHistory('Stop Editing Session');
             }
+            renderLayersList();
         }
 
         function setEditorTool(toolId, label) {
@@ -1754,12 +1921,21 @@
         // --- 8. FIND COORDINATE ---
         let searchPinMarker = null;
         function jumpToCoordinate(addMarker) {
-            const lat = parseFloat(document.getElementById('xy-input-lat').value);
-            const lon = parseFloat(document.getElementById('xy-input-lon').value);
+            let val1 = parseFloat(document.getElementById('xy-input-lat').value);
+            let val2 = parseFloat(document.getElementById('xy-input-lon').value);
+            const fmt = document.getElementById('xy-format').value;
 
-            if (isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-                showToast('Koordinat tidak valid! Periksa nilai Latitude & Longitude.', 'error');
+            if (isNaN(val1) || isNaN(val2)) {
+                showToast('Koordinat tidak valid!', 'error');
                 return;
+            }
+
+            let lat = val1, lon = val2;
+            if (fmt === 'utm' && typeof proj4 !== 'undefined' && state.crsCode !== 'EPSG:4326') {
+                // val1 = Easting (X), val2 = Northing (Y)
+                const [wgsLon, wgsLat] = proj4(state.crsCode, 'EPSG:4326', [val1, val2]);
+                lat = wgsLat;
+                lon = wgsLon;
             }
 
             closeAllDropdowns();
@@ -1767,7 +1943,7 @@
                 map.flyTo([lat, lon], 15, { duration: 0.8 });
                 if (searchPinMarker) map.removeLayer(searchPinMarker);
                 searchPinMarker = L.marker([lat, lon]).addTo(map)
-                    .bindPopup(`<div class="text-xs font-mono"><b>Lokasi XY Ditemukan</b><br>Lat: ${lat}<br>Lon: ${lon}</div>`)
+                    .bindPopup(`<div class="text-xs font-mono"><b>Lokasi XY Ditemukan</b><br>Lat: ${lat.toFixed(5)}<br>Lon: ${lon.toFixed(5)}</div>`)
                     .openPopup();
             } else {
                 map.panTo([lat, lon]);
@@ -1778,18 +1954,14 @@
         }
 
         // --- 9. GEOPROCESSING TOOLBOX ---
-        function openGeoprocessingModal() {
-            document.getElementById('modal-geoprocess').classList.remove('hidden');
-        }
+        function openGeoprocessingModal() { document.getElementById('modal-geoprocess').classList.remove('hidden'); }
 
         function selectGeoTool(toolName) {
             state.selectedGeoTool = toolName;
             document.querySelectorAll('.geotool-card').forEach(card => {
-                if (card.dataset.geotool === toolName) {
-                    card.className = 'geotool-card p-2.5 rounded-xl border-2 border-blue-600 bg-blue-50/70 text-center transition';
-                } else {
-                    card.className = 'geotool-card p-2.5 rounded-xl border border-slate-200 hover:border-blue-300 text-center transition';
-                }
+                card.className = card.dataset.geotool === toolName
+                    ? 'geotool-card p-2.5 rounded-xl border-2 border-blue-600 bg-blue-50/70 text-center transition'
+                    : 'geotool-card p-2.5 rounded-xl border border-slate-200 hover:border-blue-300 text-center transition';
             });
             document.getElementById('geo-buffer-param').style.display = toolName === 'Buffer' ? 'block' : 'none';
             document.getElementById('geo-output-name').value = `${toolName}_Output_Layer`;
@@ -1802,23 +1974,14 @@
             if (state.selectedGeoTool === 'Buffer') {
                 facilities.forEach(fac => {
                     L.circle([fac.lat, fac.lon], {
-                        radius: radius,
-                        color: '#dc2626',
-                        weight: 1.5,
-                        fillColor: '#f87171',
-                        fillOpacity: 0.22
+                        radius: radius, color: '#dc2626', weight: 1.5, fillColor: '#f87171', fillOpacity: 0.22
                     }).addTo(geoprocessLayerGroup);
                 });
             }
 
             layersRegistry.unshift({
-                id: `lyr-geo-${Date.now()}`,
-                name: outputName,
-                type: 'polygon',
-                color: '#dc2626',
-                count: facilities.length,
-                visible: true,
-                group: geoprocessLayerGroup
+                id: `lyr-geo-${Date.now()}`, name: outputName, type: 'polygon', color: '#dc2626',
+                count: facilities.length, visible: true, group: geoprocessLayerGroup
             });
 
             renderLayersList();
@@ -1827,10 +1990,8 @@
             showToast(`Proses ${state.selectedGeoTool} selesai! Layer "${outputName}" ditambahkan.`, 'success');
         }
 
-        // --- 10. DATA FRAME CRS & ADD DATA MODALS ---
-        function openDataFrameModal() {
-            document.getElementById('modal-dataframe').classList.remove('hidden');
-        }
+        // --- 10. DATA FRAME CRS & ADD DATA MULTI-FORMAT ---
+        function openDataFrameModal() { document.getElementById('modal-dataframe').classList.remove('hidden'); }
 
         function applyDataFrameCRS() {
             const selected = document.querySelector('input[name="crs-choice"]:checked').value;
@@ -1841,22 +2002,184 @@
             document.getElementById('dataframe-crs-subtitle').textContent = `${code} • ${name}`;
             document.getElementById('status-crs').textContent = `${name} (${code})`;
 
+            const center = map.getCenter();
+            document.getElementById('status-coords-m').textContent =
+                `[${code}: ${formatProjectedCoords(center.lat, center.lng, code)}]`;
+
             closeModal('modal-dataframe');
-            recordHistory(`Ganti Data Frame CRS: ${code}`);
-            showToast(`Sistem koordinat Data Frame diubah ke ${name} (${code})`, 'success');
+            recordHistory(`On-the-Fly Reprojection Data Frame: ${code}`);
+            showToast(`Data Frame diubah ke ${name} (${code}). Seluruh layer diselaraskan otomatis.`, 'success');
         }
 
-        function openAddDataModal() {
-            document.getElementById('modal-add-data').classList.remove('hidden');
+        function openAddDataModal() { document.getElementById('modal-add-data').classList.remove('hidden'); }
+
+        let pendingSpatialFile = null;
+
+        function handleSpatialFileSelect(input) {
+            const file = input.files[0];
+            if (!file) return;
+            pendingSpatialFile = file;
+            document.getElementById('selected-file-info').classList.remove('hidden');
+            document.getElementById('selected-file-name').textContent = file.name;
+            document.getElementById('selected-file-size').textContent = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
         }
 
-        function submitNewLayer() {
-            const name = document.getElementById('new-layer-name').value.trim() || 'Layer_Spasial_Baru';
-            const type = document.getElementById('new-layer-type').value;
+        // Reproject GeoJSON jika koordinatnya masih terproyeksi (meter > 180)
+        function autoReprojectGeoJSONIfNeeded(geojson) {
+            if (!geojson || typeof proj4 === 'undefined' || state.crsCode === 'EPSG:4326') return geojson;
+            let needsReproject = false;
+
+            function inspectCoord(coord) {
+                if (typeof coord[0] === 'number' && (Math.abs(coord[0]) > 180 || Math.abs(coord[1]) > 90)) {
+                    needsReproject = true;
+                } else if (Array.isArray(coord[0])) {
+                    inspectCoord(coord[0]);
+                }
+            }
+
+            const features = geojson.features || (geojson.geometry ? [geojson] : []);
+            if (features.length > 0 && features[0].geometry?.coordinates) {
+                inspectCoord(features[0].geometry.coordinates);
+            }
+
+            if (!needsReproject) return geojson;
+
+            function transformCoords(coords) {
+                if (typeof coords[0] === 'number') {
+                    return proj4(state.crsCode, 'EPSG:4326', [coords[0], coords[1]]);
+                }
+                return coords.map(transformCoords);
+            }
+
+            const cloned = JSON.parse(JSON.stringify(geojson));
+            const targetList = cloned.features || (cloned.geometry ? [cloned] : []);
+            targetList.forEach(f => {
+                if (f.geometry && f.geometry.coordinates) {
+                    f.geometry.coordinates = transformCoords(f.geometry.coordinates);
+                }
+            });
+            return cloned;
+        }
+
+        async function processUploadedSpatialFile() {
+            if (!pendingSpatialFile) {
+                showToast('Pilih file spasial terlebih dahulu!', 'error');
+                return;
+            }
+
+            const file = pendingSpatialFile;
+            const ext = file.name.split('.').pop().toLowerCase();
             const color = document.getElementById('new-layer-color').value;
+            const opacity = (parseInt(document.getElementById('new-layer-opacity').value, 10) || 85) / 100;
+            const btn = document.getElementById('btn-process-upload');
 
-            addSampleDataset(name, type, color);
-            closeModal('modal-add-data');
+            if (ext === 'ecw') {
+                showToast('Format .ecw tidak didukung browser. Konversi ke COG (.tif) dengan gdal_translate -of COG.', 'error');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = 'Memproses Data...';
+
+            try {
+                if (ext === 'tif' || ext === 'tiff') {
+                    const arrayBuffer = await file.arrayBuffer();
+                    const georaster = await parseGeoraster(arrayBuffer);
+
+                    const rasterLayer = new GeoRasterLayer({
+                        georaster: georaster,
+                        opacity: opacity,
+                        resolution: 256
+                    });
+
+                    const rasterGroup = L.layerGroup([rasterLayer]).addTo(map);
+                    map.fitBounds(rasterLayer.getBounds());
+
+                    layersRegistry.unshift({
+                        id: `lyr-raster-${Date.now()}`,
+                        name: file.name,
+                        type: 'raster',
+                        color: '#0ea5e9',
+                        count: `${georaster.width}x${georaster.height}`,
+                        visible: true,
+                        group: rasterGroup
+                    });
+
+                    showToast(`Raster GeoTIFF/COG "${file.name}" dimuat dengan tile pyramid!`, 'success');
+                } else {
+                    let geojsonData = null;
+
+                    if (ext === 'geojson' || ext === 'json') {
+                        const text = await file.text();
+                        geojsonData = JSON.parse(text);
+                    } else if (ext === 'kml') {
+                        const text = await file.text();
+                        const dom = new DOMParser().parseFromString(text, 'text/xml');
+                        geojsonData = toGeoJSON.kml(dom);
+                    } else if (ext === 'zip') {
+                        const buffer = await file.arrayBuffer();
+                        geojsonData = await shp(buffer);
+                    } else {
+                        throw new Error('Format file tidak dikenali.');
+                    }
+
+                    geojsonData = autoReprojectGeoJSONIfNeeded(geojsonData);
+
+                    const defaultStyle = { color: color, weight: 2, fillColor: color, fillOpacity: opacity * 0.4, opacity: opacity };
+                    const vectorLayer = L.geoJSON(geojsonData, {
+                        style: () => defaultStyle,
+                        pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
+                            radius: 6, color: '#ffffff', weight: 1.5, fillColor: color, fillOpacity: opacity
+                        }),
+                        onEachFeature: (feature, lyr) => {
+                            lyr.featureMeta = {
+                                name: feature.properties?.name || feature.properties?.NAMA || file.name,
+                                defaultStyle: defaultStyle
+                            };
+                            if (feature.properties) {
+                                const rows = Object.entries(feature.properties)
+                                    .slice(0, 8)
+                                    .map(([k, v]) => `<div><b>${k}:</b> ${v}</div>`)
+                                    .join('');
+                                lyr.bindPopup(`<div class="text-xs space-y-0.5 max-h-40 overflow-y-auto">${rows}</div>`);
+                            }
+                            lyr.on('click', (e) => handleFeatureClick(e, lyr));
+                            allInteractiveFeatures.push(lyr);
+                        }
+                    });
+
+                    const vectorGroup = L.layerGroup([vectorLayer]).addTo(map);
+                    if (vectorLayer.getBounds().isValid()) {
+                        map.fitBounds(vectorLayer.getBounds());
+                    }
+
+                    const featureCount = Array.isArray(geojsonData.features) ? geojsonData.features.length : 1;
+                    layersRegistry.unshift({
+                        id: `lyr-vec-${Date.now()}`,
+                        name: file.name,
+                        type: 'polygon',
+                        color: color,
+                        count: featureCount,
+                        visible: true,
+                        group: vectorGroup
+                    });
+
+                    showToast(`Layer vektor "${file.name}" (${featureCount} fitur) ditambahkan!`, 'success');
+                }
+
+                renderLayersList();
+                recordHistory(`Import Data: ${file.name}`);
+                closeModal('modal-add-data');
+            } catch (err) {
+                console.error(err);
+                showToast(`Gagal memuat file: ${err.message}`, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Muat ke Layer Peta';
+                pendingSpatialFile = null;
+                document.getElementById('spatial-file-input').value = '';
+                document.getElementById('selected-file-info').classList.add('hidden');
+            }
         }
 
         function addSampleDataset(name, type, color) {
@@ -1871,13 +2194,7 @@
             }
 
             layersRegistry.unshift({
-                id: `lyr-${Date.now()}`,
-                name: name,
-                type: type,
-                color: color,
-                count: 1,
-                visible: true,
-                group: newGroup
+                id: `lyr-${Date.now()}`, name: name, type: type, color: color, count: 1, visible: true, group: newGroup
             });
 
             renderLayersList();
@@ -1888,9 +2205,7 @@
         // --- 11. QUICK ACCESS & HISTORY UNDO/REDO ---
         function handleQuickAction(type) {
             if (type === 'new') {
-                clearSelection();
-                clearRuler();
-                geoprocessLayerGroup.clearLayers();
+                clearSelection(); clearRuler(); geoprocessLayerGroup.clearLayers();
                 document.getElementById('project-title-display').textContent = 'Untitled_Project.tdap';
                 recordHistory('New Project dibuat');
                 showToast('Project baru TDAHUB siap digunakan', 'info');
@@ -1924,10 +2239,7 @@
         }
 
         function triggerUndo() {
-            if (state.history.length <= 1) {
-                showToast('Tidak ada aksi lagi untuk di-Undo', 'info');
-                return;
-            }
+            if (state.history.length <= 1) { showToast('Tidak ada aksi lagi untuk di-Undo', 'info'); return; }
             const popped = state.history.shift();
             state.redoStack.push(popped);
             renderHistoryDropdown();
@@ -1935,10 +2247,7 @@
         }
 
         function triggerRedo() {
-            if (state.redoStack.length === 0) {
-                showToast('Tidak ada aksi untuk di-Redo', 'info');
-                return;
-            }
+            if (state.redoStack.length === 0) { showToast('Tidak ada aksi untuk di-Redo', 'info'); return; }
             const restored = state.redoStack.pop();
             state.history.unshift(restored);
             renderHistoryDropdown();
@@ -1948,24 +2257,16 @@
         // --- 12. UI HELPERS ---
         function switchRibbonTab(tabName) {
             document.querySelectorAll('.ribbon-tab').forEach(btn => {
-                if (btn.dataset.tab === tabName) {
-                    btn.className = 'ribbon-tab px-3.5 py-1.5 rounded-t-lg font-semibold bg-white text-blue-600 border-t-2 border-x border-t-blue-600 border-x-slate-200 -mb-[1px] shadow-2xs';
-                } else {
-                    btn.className = 'ribbon-tab px-3 py-1.5 rounded-t-lg font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 transition';
-                }
+                btn.className = btn.dataset.tab === tabName
+                    ? 'ribbon-tab px-3.5 py-1.5 rounded-t-lg font-semibold bg-white text-blue-600 border-t-2 border-x border-t-blue-600 border-x-slate-200 -mb-[1px] shadow-2xs'
+                    : 'ribbon-tab px-3 py-1.5 rounded-t-lg font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 transition';
             });
 
             const homePanel = document.getElementById('ribbon-panel-Home');
             const secPanel = document.getElementById('ribbon-panel-secondary');
 
-            if (tabName === 'Home') {
-                homePanel.classList.remove('hidden');
-                secPanel.classList.add('hidden');
-            } else {
-                homePanel.classList.add('hidden');
-                secPanel.classList.remove('hidden');
-                document.getElementById('secondary-tab-title').textContent = `Modul ${tabName}`;
-            }
+            if (tabName === 'Home') { homePanel.classList.remove('hidden'); secPanel.classList.add('hidden'); }
+            else { homePanel.classList.add('hidden'); secPanel.classList.remove('hidden'); document.getElementById('secondary-tab-title').textContent = `Modul ${tabName}`; }
         }
 
         function switchSidebarTab(tab) {
@@ -1977,21 +2278,17 @@
             if (tab === 'layers') {
                 tabLayers.className = 'px-3 py-1.5 rounded-t-lg font-semibold text-blue-600 bg-white border-t border-x border-slate-200 -mb-[1px]';
                 tabBrowser.className = 'px-3 py-1.5 rounded-t-lg font-medium text-slate-600 hover:text-slate-900';
-                contentLayers.classList.remove('hidden');
-                contentBrowser.classList.add('hidden');
+                contentLayers.classList.remove('hidden'); contentBrowser.classList.add('hidden');
             } else {
                 tabBrowser.className = 'px-3 py-1.5 rounded-t-lg font-semibold text-blue-600 bg-white border-t border-x border-slate-200 -mb-[1px]';
                 tabLayers.className = 'px-3 py-1.5 rounded-t-lg font-medium text-slate-600 hover:text-slate-900';
-                contentBrowser.classList.remove('hidden');
-                contentLayers.classList.add('hidden');
+                contentBrowser.classList.remove('hidden'); contentLayers.classList.add('hidden');
             }
         }
 
         function toggleSidebar() {
-            const sidebar = document.getElementById('left-sidebar');
-            const expandBtn = document.getElementById('sidebar-expand-btn');
-            sidebar.classList.toggle('hidden');
-            expandBtn.classList.toggle('hidden');
+            document.getElementById('left-sidebar').classList.toggle('hidden');
+            document.getElementById('sidebar-expand-btn').classList.toggle('hidden');
             setTimeout(() => map.invalidateSize(), 220);
         }
 
@@ -2001,9 +2298,7 @@
             showToast(`Basemap diganti ke ${key.toUpperCase()}`, 'info');
         }
 
-        function resetNorth() {
-            showToast('Orientasi peta sejajar Utara Geografis (0°)', 'info');
-        }
+        function resetNorth() { showToast('Orientasi peta sejajar Utara Geografis (0°)', 'info'); }
 
         function toggleDropdown(id) {
             const target = document.getElementById(id);
@@ -2019,9 +2314,7 @@
             });
         }
 
-        function closeModal(id) {
-            document.getElementById(id).classList.add('hidden');
-        }
+        function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
 
         document.addEventListener('keydown', (e) => {
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -2030,6 +2323,7 @@
             }
             if (e.key === 'Escape') {
                 closeAllDropdowns();
+                closeLayerContextMenu();
             }
         });
 
@@ -2047,30 +2341,19 @@
             }
 
             const found = facilities.find(f => f.name.toLowerCase().includes(q.toLowerCase()));
-            if (found) {
-                map.flyTo([found.lat, found.lon], 15);
-                showToast(`Ditemukan: ${found.name}`, 'success');
-            } else {
-                showToast(`Pencarian "${q}" selesai dijalankan`, 'info');
-            }
+            if (found) { map.flyTo([found.lat, found.lon], 15); showToast(`Ditemukan: ${found.name}`, 'success'); }
+            else { showToast(`Pencarian "${q}" selesai dijalankan`, 'info'); }
         }
 
         function showToast(message, type = 'info') {
             const container = document.getElementById('toast-container');
             const toast = document.createElement('div');
-
             const badgeColor = type === 'success' ? 'bg-emerald-500' : type === 'error' ? 'bg-rose-500' : 'bg-blue-600';
             toast.className = 'pointer-events-auto bg-white/95 backdrop-blur-xs border border-slate-200 shadow-float rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-slate-800 transform transition-all duration-200 translate-y-2 opacity-0';
-            toast.innerHTML = `
-                <span class="w-2 h-2 rounded-full ${badgeColor} shrink-0"></span>
-                <span class="font-medium">${message}</span>
-            `;
+            toast.innerHTML = `<span class="w-2 h-2 rounded-full ${badgeColor} shrink-0"></span><span class="font-medium">${message}</span>`;
 
             container.appendChild(toast);
-            requestAnimationFrame(() => {
-                toast.classList.remove('translate-y-2', 'opacity-0');
-            });
-
+            requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
             setTimeout(() => {
                 toast.classList.add('opacity-0', 'translate-y-1');
                 setTimeout(() => toast.remove(), 220);
@@ -2078,9 +2361,8 @@
         }
 
         document.addEventListener('click', (e) => {
-            if (!e.target.closest('.relative')) {
-                closeAllDropdowns();
-            }
+            if (!e.target.closest('.relative')) closeAllDropdowns();
+            if (!e.target.closest('#layer-context-menu')) closeLayerContextMenu();
         });
 
         window.onload = () => {
