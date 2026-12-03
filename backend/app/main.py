@@ -1,3 +1,25 @@
+import os
+import sys
+from pathlib import Path
+
+# WAJIB DI BARIS PALING ATAS (sebelum import geo_router / pyproj / rasterio)
+venv_dir = Path(sys.prefix)
+pyproj_data = venv_dir / "Lib" / "site-packages" / "pyproj" / "proj_dir" / "share" / "proj"
+rasterio_proj = venv_dir / "Lib" / "site-packages" / "rasterio" / "proj_data"
+rasterio_gdal = venv_dir / "Lib" / "site-packages" / "rasterio" / "gdal_data"
+
+if pyproj_data.exists():
+    os.environ["PROJ_LIB"] = str(pyproj_data)
+    os.environ["PROJ_DATA"] = str(pyproj_data)
+elif rasterio_proj.exists():
+    os.environ["PROJ_LIB"] = str(rasterio_proj)
+    os.environ["PROJ_DATA"] = str(rasterio_proj)
+
+if rasterio_gdal.exists():
+    os.environ["GDAL_DATA"] = str(rasterio_gdal)
+
+# Setelah itu baru import FastAPI & geo_router
+from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
