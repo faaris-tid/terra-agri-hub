@@ -79,7 +79,7 @@ export const MapCanvas: React.FC = () => {
   const basemapRef = useRef<TileLayer<OSM | XYZ> | null>(null);
   const measureSourceRef = useRef<VectorSource>(new VectorSource());
   const olLayersRef = useRef<globalThis.Map<string, BaseLayer>>(new globalThis.Map());
-
+  const selectInteractionRef = useRef<Select | null>(null);
   const dataFrame = useGisStore((s) => s.dataFrame);
   const crsRevision = useGisStore((s) => s.crsRevision);
   const layers = useGisStore((s) => s.layers);
@@ -87,6 +87,7 @@ export const MapCanvas: React.FC = () => {
   const activeTool = useGisStore((s) => s.activeTool);
   const snapping = useGisStore((s) => s.snapping);
   const editor = useGisStore((s) => s.editor);
+  const selection = useGisStore((s) => s.selection);
   const measure = useGisStore((s) => s.measure);
 
   const setActiveTool = useGisStore((s) => s.setActiveTool);
@@ -645,6 +646,7 @@ export const MapCanvas: React.FC = () => {
       // MODE B: SELECTION BIASA (Bukan Editor, Bukan Ruler)
       else if (activeTool === 'select-rect' || activeTool === 'select-poly') {
         const selectClick = new Select({ style: highlightStyle });
+        selectInteractionRef.current = selectClick;
         selectClick.on('select', () => {
           const refs = selectClick.getFeatures().getArray().map((f, i) => ({
             source: 'map-selection',
@@ -688,7 +690,12 @@ export const MapCanvas: React.FC = () => {
         cleanupFns.forEach((fn) => fn());
       };
     }, [activeTool, editor, snapping, layers, setSelection, updateLayerGeojson, notify]);
-
+  // 8. Sinkronkan Unselect (clearSelection di store -> hapus sorotan cyan di OpenLayers)
+    useEffect(() => {
+      if (selection.length === 0 && selectInteractionRef.current) {
+        selectInteractionRef.current.getFeatures().clear();
+      }
+    }, [selection]);  
   const handleResetRuler = () => {
     measureSourceRef.current.clear();
     setDfMeasureValue(null);
