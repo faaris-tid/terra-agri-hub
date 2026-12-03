@@ -31,31 +31,21 @@
           <a href="#" class="nav-item disabled" title="Tahap Lanjutan">Pengaturan</a>
         </nav>
 
-        <!-- Panel Hierarki Kebun (Estate -> Divisi -> Blok) -->
-        <div id="hierarchy-sidebar-box" style="padding: 10px 14px; border-top: 1px solid rgba(255,255,255,0.1); font-size: 12px; overflow-y: auto; max-height: 260px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-            <strong style="color:#94a3b8; text-transform:uppercase; font-size:10px; letter-spacing:0.5px;">Hierarki Kebun</strong>
-            <button id="open-add-modal-btn" style="background:#16a34a; color:#fff; border:none; border-radius:4px; padding:2px 6px; font-size:11px; cursor:pointer; display:none;">+ Data</button>
-          </div>
-          <select id="estate-select" style="width:100%; padding:5px; border-radius:4px; background:#1e293b; color:#f8fafc; border:1px solid #334155; margin-bottom:8px; font-size:12px;">
-            <option value="">-- Login untuk memuat Estate --</option>
-          </select>
-          <div id="hierarchy-tree" style="color:#cbd5e1; line-height:1.5;"></div>
-        </div>
-
-        <!-- Info Pengguna Aktif & Tombol Login/Logout -->
+        <!-- Info Estate & Pengguna Aktif -->
         <div class="user-footer">
-          <div id="active-estate-label" class="estate-name">Belum Login</div>
-          <div id="active-user-label" class="user-role">Silakan masuk akun</div>
-          <button id="auth-action-btn" style="margin-top:8px; width:100%; padding:5px; border-radius:4px; border:none; background:#2563eb; color:#fff; font-size:12px; cursor:pointer;">
-            Masuk Akun
-          </button>
+          <div class="estate-name">Estate Sungai Hijau</div>
+          <div class="user-role">Manajer: Pak Budi</div>
         </div>
       </aside>
 
       <!-- Area Kanvas Utama (WebGIS) -->
       <main class="workspace">
-        <div class="map-frame">
+        <!-- WebGIS baru (proyek terpisah di frontend/webgis, port 5174) -->
+        <iframe id="webgis-frame" src="webgis/index.html" title="TDAHUB WebGIS"
+          style="flex:1; width:100%; height:100%; border:1px solid #cbd5e1; border-radius:4px; background:#ffffff;"></iframe>
+
+        <!-- Peta lama + Geoprocessing (tampil saat menu Geoprocess dipilih) -->
+        <div class="map-frame" style="display:none;">
           <div id="map" class="map"></div>
 
           <!-- Panel Drawer Geoprocessing (G1 - G5) -->
@@ -166,81 +156,6 @@
           </div>
         </div>
       </main>
-    </div>
-
-    <!-- Modal Login / Registrasi -->
-    <div id="auth-modal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:50; align-items:center; justify-content:center;">
-      <div style="background:#fff; padding:20px; border-radius:8px; width:340px; box-shadow:0 10px 25px rgba(0,0,0,0.2);">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-          <strong id="auth-modal-title" style="font-size:16px;">Masuk Terra Agri Hub</strong>
-          <button id="close-auth-modal" style="border:none; background:none; font-size:16px; cursor:pointer;">✕</button>
-        </div>
-        <div id="register-fields" style="display:none;">
-          <input id="auth-fullname" type="text" placeholder="Nama Lengkap (mis. Pak Budi)" style="width:100%; padding:8px; margin-bottom:8px; border:1px solid #cbd5e1; border-radius:4px;" />
-          <select id="auth-role" style="width:100%; padding:8px; margin-bottom:8px; border:1px solid #cbd5e1; border-radius:4px;">
-            <option value="manager">Manager</option>
-            <option value="surveyor">Surveyor / GIS</option>
-            <option value="admin">Admin</option>
-          </select>
-        </div>
-        <input id="auth-username" type="text" placeholder="Username" style="width:100%; padding:8px; margin-bottom:8px; border:1px solid #cbd5e1; border-radius:4px;" />
-        <input id="auth-password" type="password" placeholder="Kata Sandi" style="width:100%; padding:8px; margin-bottom:10px; border:1px solid #cbd5e1; border-radius:4px;" />
-        <div id="auth-error" style="color:#dc2626; font-size:12px; margin-bottom:8px;"></div>
-        <button id="auth-submit-btn" style="width:100%; padding:8px; background:#2563eb; color:#fff; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">Masuk</button>
-        <div style="margin-top:10px; text-align:center; font-size:12px;">
-          <a href="#" id="toggle-auth-mode" style="color:#2563eb;">Belum punya akun? Daftar baru</a>
-        </div>
-      </div>
-    </div>
-
-    <!-- Modal Tambah Hierarki (Estate / Divisi / Blok) -->
-    <div id="hierarchy-modal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:50; align-items:center; justify-content:center;">
-      <div style="background:#fff; padding:20px; border-radius:8px; width:380px; box-shadow:0 10px 25px rgba(0,0,0,0.2);">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-          <strong style="font-size:15px;">Tambah Data Hierarki Kebun</strong>
-          <button id="close-hierarchy-modal" style="border:none; background:none; font-size:16px; cursor:pointer;">✕</button>
-        </div>
-        <label style="font-size:12px; font-weight:bold;">Level Data:</label>
-        <select id="hier-level-select" style="width:100%; padding:7px; margin-bottom:10px; border:1px solid #cbd5e1; border-radius:4px;">
-          <option value="estate">1. Estate Baru</option>
-          <option value="divisi">2. Divisi Baru (di Estate Terpilih)</option>
-          <option value="blok">3. Blok Baru</option>
-        </select>
-
-        <!-- Form Estate -->
-        <div id="form-estate">
-          <input id="est-kode" type="text" placeholder="Kode Estate (mis. EST-SH)" style="width:100%; padding:7px; margin-bottom:8px; border:1px solid #cbd5e1; border-radius:4px;" />
-          <input id="est-nama" type="text" placeholder="Nama Estate (mis. Estate Sungai Hijau)" style="width:100%; padding:7px; margin-bottom:8px; border:1px solid #cbd5e1; border-radius:4px;" />
-          <select id="est-utm" style="width:100%; padding:7px; margin-bottom:8px; border:1px solid #cbd5e1; border-radius:4px;">
-            <option value="32748">UTM Zona 48S (EPSG:32748)</option>
-            <option value="32747">UTM Zona 47S (EPSG:32747)</option>
-            <option value="32749">UTM Zona 49S (EPSG:32749)</option>
-            <option value="32750">UTM Zona 50S (EPSG:32750)</option>
-          </select>
-        </div>
-
-        <!-- Form Divisi -->
-        <div id="form-divisi" style="display:none;">
-          <input id="div-kode" type="text" placeholder="Kode Divisi (mis. DIV-01)" style="width:100%; padding:7px; margin-bottom:8px; border:1px solid #cbd5e1; border-radius:4px;" />
-          <input id="div-nama" type="text" placeholder="Nama Divisi (mis. Divisi I)" style="width:100%; padding:7px; margin-bottom:8px; border:1px solid #cbd5e1; border-radius:4px;" />
-        </div>
-
-        <!-- Form Blok -->
-        <div id="form-blok" style="display:none;">
-          <select id="blok-divisi-select" style="width:100%; padding:7px; margin-bottom:8px; border:1px solid #cbd5e1; border-radius:4px;"></select>
-          <input id="blok-kode" type="text" placeholder="Kode Blok (mis. A-01)" style="width:100%; padding:7px; margin-bottom:8px; border:1px solid #cbd5e1; border-radius:4px;" />
-          <div style="display:flex; gap:6px; margin-bottom:8px;">
-            <input id="blok-tt" type="number" placeholder="Thn Tanam" style="width:33%; padding:7px; border:1px solid #cbd5e1; border-radius:4px;" />
-            <input id="blok-luas" type="number" step="0.01" placeholder="Luas (ha)" style="width:33%; padding:7px; border:1px solid #cbd5e1; border-radius:4px;" />
-            <input id="blok-pokok" type="number" placeholder="Jml Pokok" style="width:34%; padding:7px; border:1px solid #cbd5e1; border-radius:4px;" />
-          </div>
-        </div>
-
-        <label style="font-size:11px; color:#475569;">Geometri Poligon GeoJSON (opsional, EPSG:4326):</label>
-        <textarea id="hier-geojson" rows="3" placeholder='{"type":"Polygon","coordinates":[[[117.5,-1.5],[117.51,-1.5],[117.51,-1.51],[117.5,-1.51],[117.5,-1.5]]]}' style="width:100%; padding:6px; margin-bottom:8px; border:1px solid #cbd5e1; border-radius:4px; font-size:11px;"></textarea>
-        <div id="hier-error" style="color:#dc2626; font-size:12px; margin-bottom:8px;"></div>
-        <button id="hier-submit-btn" style="width:100%; padding:8px; background:#16a34a; color:#fff; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">Simpan ke Database</button>
-      </div>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

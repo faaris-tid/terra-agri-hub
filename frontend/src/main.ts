@@ -214,10 +214,16 @@ const gpEksporCatatan = document.getElementById("gp-ekspor-catatan")!;
 let inspeksiAktif: HasilInspeksi | null = null;
 let lastVektorFileId: string | null = null;
 
+const webgisFrame = document.getElementById("webgis-frame") as HTMLElement;
+const mapFrame = document.querySelector(".map-frame") as HTMLElement;
+
 function bukaDrawerGP(buka: boolean) {
+  webgisFrame.style.display = buka ? "none" : "block";
+  mapFrame.style.display = buka ? "block" : "none";
   gpDrawer.style.display = buka ? "block" : "none";
   navGeoprocess.classList.toggle("active", buka);
   navWebgis.classList.toggle("active", !buka);
+  if (buka) map.updateSize();
 }
 
 navGeoprocess.addEventListener("click", (e) => {
