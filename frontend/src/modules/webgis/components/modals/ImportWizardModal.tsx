@@ -26,6 +26,24 @@ export const ImportWizardModal: React.FC<{
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const [isDragging, setIsDragging] = useState(false);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      onCloseManual();
+      void importFiles(Array.from(e.target.files));
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      onCloseManual();
+      void importFiles(Array.from(e.dataTransfer.files));
+    }
+  };
     if (e.target.files && e.target.files.length > 0) {
       onCloseManual();
       void importFiles(Array.from(e.target.files));
@@ -63,24 +81,46 @@ export const ImportWizardModal: React.FC<{
         </div>
 
         <div className="p-4 space-y-3">
-          {/* STEP 1: Pilih Berkas (jika wizard belum aktif) */}
-          {wizard.step === 'idle' && (
-            <label className="flex flex-col items-center justify-center border-2 border-dashed border-blue-300 hover:border-blue-500 bg-blue-50/40 hover:bg-blue-50 rounded-xl p-6 cursor-pointer transition text-center">
-              <span className="font-semibold text-slate-800 text-xs">
-                Klik untuk memilih berkas dari komputer (bisa blok banyak file sekaligus)
-              </span>
-              <span className="text-[11px] text-slate-500 mt-1">
-                Untuk Shapefile, blok bersamaan berkas <b>.shp, .shx, .dbf, dan .prj</b>
-              </span>
-              <input
-                type="file"
-                multiple
-                accept=".shp,.shx,.dbf,.prj,.cpg,.geojson,.json,.gpkg,.kml,.kmz,.tif,.tiff"
-                className="hidden"
-                onChange={handleFileChange}
-              />
-            </label>
-          )}
+        {/* STEP 1: Pilih Berkas (jika wizard belum aktif) */}
+        {wizard.step === 'idle' && (
+          <label
+            onDragEnter={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setIsDragging(true);
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setIsDragging(true);
+            }}
+            onDragLeave={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setIsDragging(false);
+            }}
+            onDrop={handleDrop}
+            className={`flex flex-col items-center justify-center border-2 border-dashed rounded-xl p-6 cursor-pointer transition text-center ${
+              isDragging
+                ? 'border-blue-600 bg-blue-100/70'
+                : 'border-blue-300 hover:border-blue-500 bg-blue-50/40 hover:bg-blue-50'
+            }`}
+          >
+            <span className="font-semibold text-slate-800 text-xs">
+              Klik atau seret (drag &amp; drop) berkas ke kotak ini
+            </span>
+            <span className="text-[11px] text-slate-500 mt-1">
+              Untuk Shapefile, blok bersamaan berkas <b>.shp, .shx, .dbf, dan .prj</b>
+            </span>
+            <input
+              type="file"
+              multiple
+              accept=".shp,.shx,.dbf,.prj,.cpg,.geojson,.json,.gpkg,.kml,.kmz,.tif,.tiff"
+              className="hidden"
+              onChange={handleFileChange}
+            />
+          </label>
+        )}
 
           {/* STEP 2: Mengunggah & Inspeksi (G1) */}
           {(wizard.step === 'inspecting' || wizard.step === 'importing') && (

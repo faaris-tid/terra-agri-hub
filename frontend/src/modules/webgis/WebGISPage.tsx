@@ -59,9 +59,23 @@ export const WebGISPage: React.FC = () => {
   const [queryVal, setQueryVal] = useState('');
 
   useEffect(() => {
-    const cleanup = initGisStore();
-    return cleanup;
-  }, []);
+      const cleanup = initGisStore();
+
+      // Cegah browser mengunduh/membuka file saat user drag-and-drop di luar area kanvas
+      const preventBrowserDrop = (e: DragEvent) => {
+        if (e.dataTransfer?.types?.includes('Files')) {
+          e.preventDefault();
+        }
+      };
+      window.addEventListener('dragover', preventBrowserDrop);
+      window.addEventListener('drop', preventBrowserDrop);
+
+      return () => {
+        cleanup();
+        window.removeEventListener('dragover', preventBrowserDrop);
+        window.removeEventListener('drop', preventBrowserDrop);
+      };
+    }, []);
 
   const targetSymLayer = layers.find(
     (l) => l.id === symbologyLayerId && l.kind === 'vector-import',
