@@ -64,6 +64,21 @@ function rgbToHex(r: number, g: number, b: number): string {
   );
 }
 
+function hslToHex(h: number, s: number, l: number): string {
+  const sNorm = s / 100;
+  const lNorm = l / 100;
+  const k = (n: number) => (n + h / 30) % 12;
+  const a = sNorm * Math.min(lNorm, 1 - lNorm);
+  const f = (n: number) =>
+    lNorm - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return (
+    '#' +
+    [f(0), f(8), f(4)]
+      .map((x) => Math.round(x * 255).toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
 /** Ambil N warna terdistribusi merata dari sebuah Color Ramp */
 export function sampleRampColors(rampId: ColorRampId, count: number): string[] {
   const stops = (COLOR_RAMPS[rampId] ?? COLOR_RAMPS.terrain).stops.map(hexToRgb);
@@ -92,21 +107,31 @@ const DISTINCT_COLORS = [
 export function generateCategories(
   features: GeoJsonFeature[],
   field: string,
+  maxCategories = 2000,
 ): CategoryRule[] {
   const uniq = new Set<string>();
   for (const f of features) {
     const raw = f.properties?.[field];
     const key = raw === null || raw === undefined || raw === '' ? '(Kosong)' : String(raw);
     uniq.add(key);
-    if (uniq.size >= 40) break;
+    if (uniq.size >= maxCategories) break;
   }
   return Array.from(uniq)
     .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }))
-    .map((val, idx) => ({
-      value: val,
-      label: val,
-      color: DISTINCT_COLORS[idx % DISTINCT_COLORS.length],
-    }));
+    .map((val, idx) => {
+      if (idx < DISTINCT_COLORS.length) {
+        return { value: val, label: val, color: DISTINCT_COLORS[idx] };
+      }
+      // Golden angle distribution agar 200++ kelas punya warna unik & kontras
+      const hue = (idx * 137.508) % 360;
+      const sat = 65 + (idx % 3) * 10; // 65%, 75%, 85%
+      const light = 42 + (idx % 4) * 6; // 42%, 48%, 54%, 60%
+      return {
+        value: val,
+        label: val,
+        color: hslToHex(hue, sat, light),
+      };
+    });
 }
 
 export function generateGraduatedBreaks(
