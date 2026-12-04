@@ -26,25 +26,78 @@ import type { FeatureLike } from 'ol/Feature';
 import { useGisStore } from '../store/useGisStore';
 import { formatCursor, type CursorText } from '../utils/crsProj4';
 import { geoApi } from '../../../api/geoApi';
-import type { Bbox, GeoJsonGeometry, GisLayer, VectorImportLayer } from '../types/gis.types';
+
+import { COLOR_RAMPS } from '../utils/colorRamps';
+import type {
+  Bbox,
+  GeoJsonGeometry,
+  GisLayer,
+  RasterCogLayer,
+  VectorImportLayer,
+} from '../types/gis.types';
+
+const categoryLookupCache = new WeakMap<object, Map<string, string>>();
+
+function resolveFeatureFillColor(layer: VectorImportLayer, feature: FeatureLike): string {
+  const st = layer.style;
+  const mode = st.mode ?? 'single';
+
+  if (mode === 'categorized' && st.field && st.categories?.length) {
+    let map = categoryLookupCache.get(st.categories);
+    if (!map) {
+      map = new Map(st.categories.map((c) => [c.value, c.color]));
+      categoryLookupCache.set(st.categories, map);
+    }
+    const raw = feature.get(st.field);
+    const key = raw === null || raw === undefined || raw === '' ? '(Kosong)' : String(raw);
+    const hit = map.get(key);
+    if (hit) return hit;
+  } else if (mode === 'graduated' && st.field && st.graduated?.breaks?.length) {
+    const val = Number(feature.get(st.field));
+    if (Number.isFinite(val)) {
+      const match = st.graduated.breaks.find((b) => val >= b.min && val <= b.max);
+      if (match) return match.color;
+    }
+  }
+  return st.color;
+}
 
 function buildVectorStyle(layer: VectorImportLayer) {
-  const { color, fillOpacity, strokeWidth, pointRadius, showLabels, labelField } = layer.style;
+  const {
+    fillOpacity,
+    strokeWidth,
+    pointRadius,
+    showLabels,
+    labelField,
+    noFill,
+    noOutline,
+    outlineColor,
+  } = layer.style;
   const hexAlpha = Math.round(fillOpacity * 255)
     .toString(16)
     .padStart(2, '0');
 
   return (feature: FeatureLike) => {
+    const fillHex = resolveFeatureFillColor(layer, feature);
+    const geomType = feature.getGeometry()?.getType() ?? '';
+    const isLineGeom = geomType === 'LineString' || geomType === 'MultiLineString';
+
+    // Untuk Line, warna garis mengikuti warna kategori/kelas (fillHex).
+    // Untuk Polygon, warna garis tepi mengikuti outlineColor (atau fillHex jika belum diset).
+    const strokeHex = isLineGeom ? fillHex : (outlineColor ?? fillHex);
     const labelVal =
       showLabels && labelField ? String(feature.get(labelField) ?? '') : '';
 
     return new Style({
-      stroke: new Stroke({ color, width: strokeWidth }),
-      fill: new Fill({ color: `${color}${hexAlpha}` }),
+      stroke:
+        (!isLineGeom && noOutline) || strokeWidth <= 0
+          ? undefined
+          : new Stroke({ color: strokeHex, width: strokeWidth }),
+      fill: noFill ? undefined : new Fill({ color: `${fillHex}${hexAlpha}` }),
       image: new CircleStyle({
         radius: pointRadius,
-        fill: new Fill({ color }),
-        stroke: new Stroke({ color: '#ffffff', width: 1.5 }),
+        fill: noFill ? undefined : new Fill({ color: fillHex }),
+        stroke: noOutline ? undefined : new Stroke({ color: '#ffffff', width: 1.5 }),
       }),
       text: labelVal
         ? new Text({
@@ -56,6 +109,45 @@ function buildVectorStyle(layer: VectorImportLayer) {
           })
         : undefined,
     });
+  };
+}
+
+function buildRasterWebGLStyle(layer: RasterCogLayer) {
+  if (layer.jenis === 'dsm') {
+    const ramp = COLOR_RAMPS[layer.style.palette] ?? COLOR_RAMPS.terrain;
+    const minV = layer.style.minVal;
+    const maxV = layer.style.maxVal > minV ? layer.style.maxVal : minV + 1;
+    const stops = ramp.stops;
+    const interpArgs: unknown[] = ['interpolate', ['linear'], ['band', 1]];
+    stops.forEach((hex, idx) => {
+      const val = minV + (idx / (stops.length - 1)) * (maxV - minV);
+      interpArgs.push(val, hex);
+    });
+    return {
+      color: [
+        'case',
+        ['==', ['band', 2], 0],
+        [0, 0, 0, 0],
+        interpArgs,
+      ],
+    };
+  }
+
+  // Ortho / Multispektral: kombinasi band R, G, B pilihan user
+  const { r, g, b } = layer.style.bands;
+  const maxBand = Math.max(1, layer.metadata?.jumlah_band ?? 3);
+  const safeR = Math.min(r, maxBand);
+  const safeG = Math.min(g, maxBand);
+  const safeB = Math.min(b, maxBand);
+
+  return {
+    color: [
+      'array',
+      ['/', ['band', safeR], 255],
+      ['/', ['band', safeG], 255],
+      ['/', ['band', safeB], 255],
+      1,
+    ],
   };
 }
 
@@ -339,11 +431,13 @@ export const MapCanvas: React.FC = () => {
         } else if (lyr.kind === 'raster-cog') {
           const cogSource = new GeoTIFF({
             sources: [{ url: geoApi.fileUrl(lyr.cogUrl) }],
-            convertToRGB: lyr.jenis === 'ortho',
+            convertToRGB: false,
+            normalize: false,
           });
 
           const cogLayer = new WebGLTileLayer({
             source: cogSource,
+            style: buildRasterWebGLStyle(lyr) as Record<string, unknown>,
             visible: lyr.visible,
             opacity: lyr.opacity,
             zIndex,
@@ -377,6 +471,9 @@ export const MapCanvas: React.FC = () => {
         olLyr.setZIndex(zIndex);
         olLyr.setVisible(lyr.visible);
         olLyr.setOpacity(lyr.opacity);
+        if (lyr.kind === 'raster-cog' && olLyr instanceof WebGLTileLayer) {
+          olLyr.setStyle(buildRasterWebGLStyle(lyr) as Record<string, unknown>);
+        }
         if (lyr.kind === 'vector-import' && olLyr instanceof VectorLayer) {
           olLyr.setStyle(buildVectorStyle(lyr));
           const src = olLyr.getSource();

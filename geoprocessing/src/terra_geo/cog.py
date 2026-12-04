@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 import math
+import os
 
 try:
     import rasterio
@@ -11,8 +12,10 @@ try:
     from rasterio.shutil import copy as rio_copy
     from rasterio.vrt import WarpedVRT
     from rasterio.crs import CRS
+    import numpy as np
 except ImportError as exc:
     rasterio = None  # type: ignore
+    np = None  # type: ignore
     _IMPORT_ERROR = exc
 else:
     _IMPORT_ERROR = None
@@ -37,6 +40,8 @@ class MetadataCOG:
     ukuran_sesudah_bytes: int
     kompresi: str
     catatan: list[str]
+    min_nilai: float | None = None
+    max_nilai: float | None = None
 
 
 def _cek_dependensi() -> None:
@@ -57,7 +62,6 @@ def _normalisasi_epsg(crs_str: str) -> str:
 
 
 def _pilih_kompresi_ortho(preferensi: str | None = None) -> tuple[str, dict[str, str]]:
-    """Memilih WEBP atau JPEG (YCbCr, kualitas 85) sesuai dukungan driver GDAL."""
     urutan = [preferensi.upper()] if preferensi else ["WEBP", "JPEG"]
     for kandidat in urutan:
         if kandidat == "WEBP":
@@ -72,7 +76,6 @@ def _pilih_kompresi_ortho(preferensi: str | None = None) -> tuple[str, dict[str,
 
 
 def _pilih_kompresi_dsm(preferensi: str | None = None) -> tuple[str, dict[str, str]]:
-    """Memilih DEFLATE atau LERC (lossless) untuk DSM/DEM."""
     urutan = [preferensi.upper()] if preferensi else ["DEFLATE", "LERC"]
     for kandidat in urutan:
         if kandidat == "DEFLATE":
@@ -87,6 +90,23 @@ def _hitung_jumlah_overview(lebar: int, tinggi: int, blocksize: int = 512) -> in
     if dimensi_maks <= blocksize:
         return 0
     return max(1, math.ceil(math.log2(dimensi_maks / blocksize)))
+
+
+def _hitung_minmax_band1(dst: "rasterio.DatasetReader") -> tuple[float | None, float | None]:
+    try:
+        # Baca thumbnail maksimal 1024x1024 dari overview/raster agar instan
+        skala = max(1, max(dst.width, dst.height) // 1024)
+        out_h = max(1, dst.height // skala)
+        out_w = max(1, dst.width // skala)
+        data = dst.read(1, out_shape=(out_h, out_w), masked=True)
+        if np is not None:
+            valid = data.compressed() if hasattr(data, "compressed") else data[np.isfinite(data)]
+            valid = valid[np.isfinite(valid)]
+            if valid.size > 0:
+                return float(np.min(valid)), float(np.max(valid))
+    except Exception:
+        pass
+    return None, None
 
 
 def buat_cog(
@@ -116,7 +136,6 @@ def buat_cog(
     crs_sumber_norm = _normalisasi_epsg(crs_sumber)
     crs_tujuan_norm = _normalisasi_epsg(crs_tujuan) if crs_tujuan else crs_sumber_norm
 
-    # Validasi awal lewat G1
     hasil_g1 = inspeksi_file(sumber)
     if hasil_g1.status == "ditolak" or hasil_g1.jenis != "raster":
         alasan = "; ".join(hasil_g1.masalah) or "File bukan raster yang valid."
@@ -136,10 +155,11 @@ def buat_cog(
 
     keluar.parent.mkdir(parents=True, exist_ok=True)
     ukuran_sebelum = sumber.stat().st_size
+    jml_thread = os.environ.get("GDAL_NUM_THREADS", "ALL_CPUS")
 
     gdal_env_opts = {
-        "GDAL_NUM_THREADS": "ALL_CPUS",
-        "GDAL_CACHEMAX": 1024 * 1024 * 1024,  # 1 GB RAM cache untuk mempercepat tiling & overviews
+        "GDAL_NUM_THREADS": jml_thread,
+        "GDAL_CACHEMAX": 1024 * 1024 * 1024,
         "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
         "BIGTIFF_OVERVIEW": "IF_SAFER",
     }
@@ -161,7 +181,7 @@ def buat_cog(
             profil_cog: dict[str, str | int | bool] = {
                 "driver": "COG",
                 "BLOCKSIZE": 512,
-                "NUM_THREADS": "ALL_CPUS",
+                "NUM_THREADS": jml_thread,
                 "OVERVIEW_RESAMPLING": "AVERAGE",
                 "RESAMPLING": "BILINEAR" if jenis == "ortho" else "NEAREST",
                 "BIGTIFF": "IF_SAFER",
@@ -174,14 +194,13 @@ def buat_cog(
                     src_crs=crs_efektif_sumber,
                     crs=target_crs_obj,
                     resampling=Resampling.bilinear if jenis == "ortho" else Resampling.nearest,
-                    warp_extras={"NUM_THREADS": "ALL_CPUS"},
+                    warp_extras={"NUM_THREADS": jml_thread},
                 ) as vrt:
                     rio_copy(vrt, keluar, **profil_cog)
                     catatan.append(f"Direproyeksikan dari {crs_sumber_norm} ke {crs_tujuan_norm}.")
             else:
                 rio_copy(src, keluar, **profil_cog)
 
-        # Baca ulang metadata hasil COG untuk memastikan overview & dimensi akurat
         with rasterio.open(keluar) as dst:
             lebar = dst.width
             tinggi = dst.height
@@ -191,6 +210,7 @@ def buat_cog(
                 if dst.count >= 1
                 else _hitung_jumlah_overview(lebar, tinggi)
             )
+            min_val, max_val = _hitung_minmax_band1(dst) if jenis == "dsm" else (None, None)
 
     ukuran_sesudah = keluar.stat().st_size
 
@@ -207,4 +227,6 @@ def buat_cog(
         ukuran_sesudah_bytes=ukuran_sesudah,
         kompresi=nama_kompresi,
         catatan=catatan,
+        min_nilai=min_val,
+        max_nilai=max_val,
     )

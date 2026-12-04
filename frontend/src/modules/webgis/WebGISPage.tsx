@@ -3,6 +3,7 @@ import { initGisStore, useGisStore } from './store/useGisStore';
 import { MapCanvas } from './components/MapCanvas';
 import { LayerSidebar } from './components/LayerSidebar';
 import { ImportWizardModal } from './components/modals/ImportWizardModal';
+import { SymbologyModal } from './components/modals/SymbologyModal';
 
 const RIBBON_TABS = [
   'Project',
@@ -40,7 +41,6 @@ export const WebGISPage: React.FC = () => {
   const exportLayer = useGisStore((s) => s.exportLayer);
   const layers = useGisStore((s) => s.layers);
   const activeLayerId = useGisStore((s) => s.activeLayerId);
-  const setLayerStyle = useGisStore((s) => s.setLayerStyle);
   const setSelection = useGisStore((s) => s.setSelection);
 
   const [activeTab, setActiveTab] = useState<(typeof RIBBON_TABS)[number]>('Home');
@@ -77,9 +77,6 @@ export const WebGISPage: React.FC = () => {
       };
     }, []);
 
-  const targetSymLayer = layers.find(
-    (l) => l.id === symbologyLayerId && l.kind === 'vector-import',
-  );
   const targetAttrLayer = layers.find(
     (l) => l.id === attrLayerId && l.kind === 'vector-import',
   );
@@ -723,61 +720,11 @@ export const WebGISPage: React.FC = () => {
         onCloseManual={() => setImportModalOpen(false)}
       />
 
-      {/* Modal Symbology */}
-      {targetSymLayer && targetSymLayer.kind === 'vector-import' && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden">
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="font-bold text-slate-800 text-sm">
-                Layer Symbology — {targetSymLayer.name}
-              </h3>
-              <button onClick={() => setSymbologyLayerId(null)} className="text-slate-400 font-bold text-lg">
-                &times;
-              </button>
-            </div>
-            <div className="p-4 space-y-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Warna Utama / Fill
-                </label>
-                <input
-                  type="color"
-                  value={targetSymLayer.style.color}
-                  onChange={(e) => setLayerStyle(targetSymLayer.id, { color: e.target.value })}
-                  className="w-full h-9 border border-slate-300 rounded-lg p-0.5 cursor-pointer"
-                />
-              </div>
-              <div>
-                <div className="flex justify-between text-[11px] font-semibold text-slate-700 mb-1">
-                  <span>Opasitas Isi</span>
-                  <span className="font-mono text-blue-600">
-                    {Math.round(targetSymLayer.style.fillOpacity * 100)}%
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={targetSymLayer.style.fillOpacity}
-                  onChange={(e) =>
-                    setLayerStyle(targetSymLayer.id, { fillOpacity: parseFloat(e.target.value) })
-                  }
-                  className="w-full accent-blue-600"
-                />
-              </div>
-            </div>
-            <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
-              <button
-                onClick={() => setSymbologyLayerId(null)}
-                className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-semibold"
-              >
-                Selesai
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Modal Symbology (Vektor Single/Category/Quantity & Raster DSM/Ortho) */}
+            <SymbologyModal
+              layerId={symbologyLayerId}
+              onClose={() => setSymbologyLayerId(null)}
+            />
 
       {/* Modal Query Builder */}
       {targetQueryLayer && targetQueryLayer.kind === 'vector-import' && (
