@@ -23,6 +23,8 @@ export const SymbologyModal: React.FC<SymbologyModalProps> = ({ layerId, onClose
   const [gradMethod, setGradMethod] = useState<'equal' | 'quantile'>('equal');
   const [gradClasses, setGradClasses] = useState<number>(5);
   const [gradRamp, setGradRamp] = useState<ColorRampId>('greens');
+  const [catSearch, setCatSearch] = useState('');
+  const [showAllCats, setShowAllCats] = useState(false);
 
   const availableFields = useMemo(() => {
     if (!layer || layer.kind !== 'vector-import') return [];
@@ -505,34 +507,78 @@ export const SymbologyModal: React.FC<SymbologyModalProps> = ({ layerId, onClose
                 </button>
               </div>
 
+              {(st.categories ?? []).length > 0 && (
+                <div className="flex items-center justify-between gap-2">
+                  <input
+                    type="text"
+                    value={catSearch}
+                    onChange={(e) => setCatSearch(e.target.value)}
+                    placeholder={`Cari dari ${st.categories!.length} kategori...`}
+                    className="flex-1 px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] focus:bg-white focus:outline-none focus:border-blue-500"
+                  />
+                  <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                    Total: {st.categories!.length} kelas
+                  </span>
+                </div>
+              )}
+
               <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-52 overflow-y-auto">
                 {(st.categories ?? []).length === 0 ? (
                   <div className="p-4 text-center text-slate-400">
                     Pilih kolom lalu klik <b>Classify</b> untuk menampilkan kategori.
                   </div>
-                ) : (
-                  (st.categories ?? []).map((cat, idx) => (
-                    <div
-                      key={cat.value}
-                      className="px-3 py-1.5 flex items-center justify-between gap-2 hover:bg-slate-50"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <input
-                          type="color"
-                          value={cat.color}
-                          onChange={(e) => {
-                            const next = [...(st.categories ?? [])];
-                            next[idx] = { ...cat, color: e.target.value };
-                            setLayerStyle(layer.id, { categories: next });
-                          }}
-                          className="w-6 h-6 rounded border border-slate-300 cursor-pointer shrink-0 p-0"
-                        />
-                        <span className="truncate font-medium text-slate-800">{cat.label}</span>
-                      </div>
-                      <span className="font-mono text-[10px] text-slate-400">{cat.color}</span>
-                    </div>
-                  ))
-                )}
+                ) : (() => {
+                  const allCats = st.categories ?? [];
+                  const filtered = catSearch.trim()
+                    ? allCats.filter((c) =>
+                        c.label.toLowerCase().includes(catSearch.toLowerCase()),
+                      )
+                    : allCats;
+                  const visibleCats = showAllCats ? filtered : filtered.slice(0, 100);
+
+                  return (
+                    <>
+                      {visibleCats.map((cat) => {
+                        const realIdx = allCats.findIndex((c) => c.value === cat.value);
+                        return (
+                          <div
+                            key={cat.value}
+                            className="px-3 py-1.5 flex items-center justify-between gap-2 hover:bg-slate-50"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <input
+                                type="color"
+                                value={cat.color}
+                                onChange={(e) => {
+                                  if (realIdx < 0) return;
+                                  const next = [...allCats];
+                                  next[realIdx] = { ...cat, color: e.target.value };
+                                  setLayerStyle(layer.id, { categories: next });
+                                }}
+                                className="w-6 h-6 rounded border border-slate-300 cursor-pointer shrink-0 p-0"
+                              />
+                              <span className="truncate font-medium text-slate-800">
+                                {cat.label}
+                              </span>
+                            </div>
+                            <span className="font-mono text-[10px] text-slate-400">
+                              {cat.color}
+                            </span>
+                          </div>
+                        );
+                      })}
+                      {!showAllCats && filtered.length > 100 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllCats(true)}
+                          className="w-full py-2 text-center text-[11px] font-semibold text-blue-600 hover:bg-blue-50"
+                        >
+                          Tampilkan semua ({filtered.length - 100} kategori lainnya)...
+                        </button>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             </div>
           )}

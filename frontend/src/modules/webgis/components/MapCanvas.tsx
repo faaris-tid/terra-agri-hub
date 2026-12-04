@@ -36,15 +36,22 @@ import type {
   VectorImportLayer,
 } from '../types/gis.types';
 
+const categoryLookupCache = new WeakMap<object, Map<string, string>>();
+
 function resolveFeatureFillColor(layer: VectorImportLayer, feature: FeatureLike): string {
   const st = layer.style;
   const mode = st.mode ?? 'single';
 
   if (mode === 'categorized' && st.field && st.categories?.length) {
+    let map = categoryLookupCache.get(st.categories);
+    if (!map) {
+      map = new Map(st.categories.map((c) => [c.value, c.color]));
+      categoryLookupCache.set(st.categories, map);
+    }
     const raw = feature.get(st.field);
     const key = raw === null || raw === undefined || raw === '' ? '(Kosong)' : String(raw);
-    const match = st.categories.find((c) => c.value === key);
-    if (match) return match.color;
+    const hit = map.get(key);
+    if (hit) return hit;
   } else if (mode === 'graduated' && st.field && st.graduated?.breaks?.length) {
     const val = Number(feature.get(st.field));
     if (Number.isFinite(val)) {
