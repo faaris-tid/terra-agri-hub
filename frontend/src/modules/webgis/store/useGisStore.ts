@@ -27,6 +27,7 @@ import type {
   OrthoMeta,
   Pengukuran,
   RasterCogLayer,
+  RasterStyle,
   RegisterPayload,
   SelectMode,
   SelectedFeatureRef,
@@ -64,14 +65,21 @@ const uid = (prefix: string) =>
 const PALETTE = ['#16a34a', '#2563eb', '#f97316', '#9333ea', '#dc2626', '#0891b2', '#ca8a04'];
 let paletteIdx = 0;
 
-const defaultStyle = (): LayerStyle => ({
-  color: PALETTE[paletteIdx++ % PALETTE.length],
-  fillOpacity: 0.25,
-  strokeWidth: 2,
-  pointRadius: 6,
-  showLabels: false,
-  labelField: null,
-});
+const defaultStyle = (): LayerStyle => {
+  const color = PALETTE[paletteIdx++ % PALETTE.length];
+  return {
+    mode: 'single',
+    color,
+    noFill: false,
+    outlineColor: color,
+    noOutline: false,
+    fillOpacity: 0.25,
+    strokeWidth: 2,
+    pointRadius: 6,
+    showLabels: false,
+    labelField: null,
+  };
+};
 
 const baseName = (nama: string) => nama.replace(/\.[^.]+$/, '');
 
@@ -190,6 +198,7 @@ export interface GisState {
   setLayerVisible: (id: string, visible: boolean) => void;
   setLayerOpacity: (id: string, opacity: number) => void;
   setLayerStyle: (id: string, patch: Partial<LayerStyle>) => void;
+  setRasterStyle: (id: string, patch: Partial<RasterStyle>) => void;
   updateLayerGeojson: (id: string, geojson: GeoJsonFeatureCollection, actionLabel?: string) => void;
   renameLayer: (id: string, nama: string) => void;
   setActiveLayer: (id: string | null) => void;
@@ -379,24 +388,40 @@ export const useGisStore = create<GisState>()((set, get) => {
       })
       .then((final) => {
         if (final.status === 'selesai' && final.cog_url) {
-          updateJob({ status: 'selesai', metadata: final.metadata, finishedAt: Date.now() });
-          const layer: RasterCogLayer = {
-            kind: 'raster-cog',
-            id: uid('lyr'),
-            name: baseName(nama),
-            visible: true,
-            opacity: 1,
-            fileId,
-            jobId: job.job_id,
-            cogUrl: final.cog_url,
-            jenis: meta.jenis,
-            crsAsli,
-            crsKeluar: final.metadata?.crs_keluar ?? 'EPSG:3857',
-            meta,
-            metadata: final.metadata,
-            extent4326: null,
-          };
-          addWithHistory(layer);
+                  updateJob({ status: 'selesai', metadata: final.metadata, finishedAt: Date.now() });
+                  const minV = final.metadata?.min_nilai ?? 0;
+                  const maxV =
+                    final.metadata?.max_nilai !== undefined &&
+                    final.metadata?.max_nilai !== null &&
+                    final.metadata.max_nilai > minV
+                      ? final.metadata.max_nilai
+                      : minV + 100;
+
+                  const layer: RasterCogLayer = {
+                    kind: 'raster-cog',
+                    id: uid('lyr'),
+                    name: baseName(nama),
+                    visible: true,
+                    opacity: 1,
+                    fileId,
+                    jobId: job.job_id,
+                    cogUrl: final.cog_url,
+                    jenis: meta.jenis,
+                    crsAsli,
+                    crsKeluar: final.metadata?.crs_keluar ?? 'EPSG:3857',
+                    meta,
+                    metadata: final.metadata,
+                    extent4326: null,
+                    style: {
+                      palette: 'terrain',
+                      minVal: Number(minV.toFixed(2)),
+                      maxVal: Number(maxV.toFixed(2)),
+                      bands: { r: 1, g: 2, b: 3 },
+                      stretchMin: 0,
+                      stretchMax: 255,
+                    },
+                  };
+                  addWithHistory(layer);
           notify(`${nama}: konversi COG selesai.`, 'success');
         } else {
           const pesan = final.error ?? 'Konversi COG gagal tanpa pesan dari server.';
@@ -632,9 +657,16 @@ export const useGisStore = create<GisState>()((set, get) => {
       patchLayer(id, { opacity: Math.min(1, Math.max(0, opacity)) }),
 
     setLayerStyle: (id, patch) =>
+          set((s) => ({
+            layers: s.layers.map((l) =>
+              l.id === id && l.kind === 'vector-import' ? { ...l, style: { ...l.style, ...patch } } : l,
+            ),
+          })),
+
+    setRasterStyle: (id, patch) =>
       set((s) => ({
         layers: s.layers.map((l) =>
-          l.id === id && l.kind === 'vector-import' ? { ...l, style: { ...l.style, ...patch } } : l,
+          l.id === id && l.kind === 'raster-cog' ? { ...l, style: { ...l.style, ...patch } } : l,
         ),
       })),
 

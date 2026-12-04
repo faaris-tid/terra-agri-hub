@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useGisStore } from '../store/useGisStore';
 import { DATA_FRAME_PRESETS } from '../utils/crsProj4';
+import { rampCssGradient } from '../utils/colorRamps';
 import type { GisLayer } from '../types/gis.types';
 
 interface LayerSidebarProps {
@@ -659,38 +660,118 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
                               </div>
 
                               {layer.kind === 'vector-import' && (
-                                <div className="flex items-center gap-2">
-                                  <span className="w-12 shrink-0">
-                                    {isPoint
-                                      ? 'Titik:'
-                                      : geomType === 'line'
-                                        ? 'Tebal:'
-                                        : 'Outline:'}
-                                  </span>
-                                  <input
-                                    type="range"
-                                    min={isPoint ? 2 : 0.5}
-                                    max={isPoint ? 20 : 10}
-                                    step={0.5}
-                                    value={
-                                      isPoint
-                                        ? (layer.style.pointRadius ?? 6)
-                                        : (layer.style.strokeWidth ?? 2)
-                                    }
-                                    onChange={(e) => {
-                                      const val = parseFloat(e.target.value);
-                                      if (isPoint) {
-                                        setLayerStyle(layer.id, { pointRadius: val });
-                                      } else {
-                                        setLayerStyle(layer.id, { strokeWidth: val });
+                                <>
+                                  <div className="flex items-center gap-2">
+                                    <span className="w-12 shrink-0">
+                                      {isPoint
+                                        ? 'Titik:'
+                                        : geomType === 'line'
+                                          ? 'Tebal:'
+                                          : 'Outline:'}
+                                    </span>
+                                    <input
+                                      type="range"
+                                      min={isPoint ? 2 : 0.5}
+                                      max={isPoint ? 20 : 10}
+                                      step={0.5}
+                                      value={
+                                        isPoint
+                                          ? (layer.style.pointRadius ?? 6)
+                                          : (layer.style.strokeWidth ?? 2)
                                       }
-                                    }}
-                                    className="flex-1 accent-blue-600 h-1.5 cursor-pointer"
+                                      onChange={(e) => {
+                                        const val = parseFloat(e.target.value);
+                                        if (isPoint) {
+                                          setLayerStyle(layer.id, { pointRadius: val });
+                                        } else {
+                                          setLayerStyle(layer.id, { strokeWidth: val });
+                                        }
+                                      }}
+                                      className="flex-1 accent-blue-600 h-1.5 cursor-pointer"
+                                    />
+                                    <span className="font-mono w-9 text-right">
+                                      {isPoint
+                                        ? `${layer.style.pointRadius ?? 6}px`
+                                        : `${layer.style.strokeWidth ?? 2}px`}
+                                    </span>
+                                  </div>
+
+                                  {/* Legenda ringkas jika Category / Quantity aktif */}
+                                  {layer.style.mode === 'categorized' &&
+                                    (layer.style.categories?.length ?? 0) > 0 && (
+                                      <div
+                                        onClick={() => onOpenSymbology(layer.id)}
+                                        title="Klik untuk mengatur Simbologi"
+                                        className="pt-1 space-y-0.5 max-h-24 overflow-y-auto cursor-pointer"
+                                      >
+                                        {layer.style.categories!.slice(0, 6).map((c) => (
+                                          <div key={c.value} className="flex items-center gap-1.5">
+                                            <span
+                                              className="w-2.5 h-2.5 rounded-xs shrink-0 border border-slate-300"
+                                              style={{ background: c.color }}
+                                            />
+                                            <span className="truncate text-[9.5px] text-slate-600">
+                                              {c.label}
+                                            </span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+
+                                  {layer.style.mode === 'graduated' &&
+                                    (layer.style.graduated?.breaks.length ?? 0) > 0 && (
+                                      <div
+                                        onClick={() => onOpenSymbology(layer.id)}
+                                        title="Klik untuk mengatur Simbologi"
+                                        className="pt-1 space-y-0.5 max-h-24 overflow-y-auto cursor-pointer"
+                                      >
+                                        {layer.style.graduated!.breaks.map((b, bIdx) => (
+                                          <div key={bIdx} className="flex items-center gap-1.5">
+                                            <span
+                                              className="w-2.5 h-2.5 rounded-xs shrink-0 border border-slate-300"
+                                              style={{ background: b.color }}
+                                            />
+                                            <span className="truncate font-mono text-[9.5px] text-slate-600">
+                                              {b.label}
+                                            </span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+                                </>
+                              )}
+
+                              {/* Color Palette + Min/Max untuk Raster DSM */}
+                              {layer.kind === 'raster-cog' && layer.jenis === 'dsm' && (
+                                <div
+                                  onClick={() => onOpenSymbology(layer.id)}
+                                  title="Klik untuk mengubah Color Palette atau rentang Min/Max DSM"
+                                  className="space-y-1 cursor-pointer pt-0.5"
+                                >
+                                  <div className="flex items-center justify-between text-[9.5px] font-mono text-slate-600">
+                                    <span>Min: {layer.style.minVal}</span>
+                                    <span className="uppercase text-[9px] font-sans font-semibold text-purple-700">
+                                      {layer.style.palette}
+                                    </span>
+                                    <span>Max: {layer.style.maxVal}</span>
+                                  </div>
+                                  <div
+                                    className="h-2.5 w-full rounded border border-slate-300"
+                                    style={{ background: rampCssGradient(layer.style.palette) }}
                                   />
-                                  <span className="font-mono w-9 text-right">
-                                    {isPoint
-                                      ? `${layer.style.pointRadius ?? 6}px`
-                                      : `${layer.style.strokeWidth ?? 2}px`}
+                                </div>
+                              )}
+
+                              {/* Info Band RGB untuk Raster Ortho */}
+                              {layer.kind === 'raster-cog' && layer.jenis === 'ortho' && (
+                                <div
+                                  onClick={() => onOpenSymbology(layer.id)}
+                                  title="Klik untuk memilih kombinasi Band RGB"
+                                  className="flex items-center justify-between text-[9.5px] font-mono text-slate-600 pt-0.5 cursor-pointer hover:text-blue-600"
+                                >
+                                  <span>Band RGB:</span>
+                                  <span className="font-semibold">
+                                    R:B{layer.style.bands.r} • G:B{layer.style.bands.g} • B:B{layer.style.bands.b}
                                   </span>
                                 </div>
                               )}
@@ -1106,6 +1187,17 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
                 <span>Zoom to Layer</span>
               </button>
 
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenSymbology(ctxMenu.layer.id);
+                  setCtxMenu(null);
+                }}
+                className="w-full px-3 py-2 text-left hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 font-medium transition"
+              >
+                <span>Symbology...</span>
+              </button>
+
               {ctxMenu.layer.kind === 'vector-import' && (
                 <>
                   <button
@@ -1120,16 +1212,6 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
                         ? 'Stop Editing Layer'
                         : 'Editor (Start Editing)'}
                     </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onOpenSymbology(ctxMenu.layer.id);
-                      setCtxMenu(null);
-                    }}
-                    className="w-full px-3 py-2 text-left hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 font-medium transition"
-                  >
-                    <span>Symbology...</span>
                   </button>
                   <button
                     type="button"
