@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useGisStore } from '../store/useGisStore';
 import { DATA_FRAME_PRESETS } from '../utils/crsProj4';
 import type { GisLayer } from '../types/gis.types';
@@ -9,6 +9,27 @@ interface LayerSidebarProps {
   onOpenSymbology: (layerId: string) => void;
   onOpenAttributes: (layerId: string) => void;
   onOpenQuery: (layerId: string) => void;
+}
+
+interface CatalogItem {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  ext: string;
+  size_bytes: number;
+}
+
+// Baca balasan API dengan aman: balasan kosong / bukan JSON diberi pesan yang jelas
+async function bacaJson(res: Response) {
+  const teks = await res.text();
+  try {
+    return JSON.parse(teks);
+  } catch {
+    throw new Error(
+      `Server tidak membalas dengan benar (HTTP ${res.status}). ` +
+        'Pastikan backend sedang berjalan, lalu cek error di terminal backend.',
+    );
+  }
 }
 
 export const LayerSidebar: React.FC<LayerSidebarProps> = ({
@@ -42,12 +63,176 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
   const [filterText, setFilterText] = useState('');
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
   const [isSliding, setIsSliding] = useState(false);
-  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; layer: GisLayer } | null>(null);
+
+  // State Multi-Select Layer (Ctrl / Shift + Klik)
+  const [selectedLayerIds, setSelectedLayerIds] = useState<string[]>([]);
+  const [anchorLayerId, setAnchorLayerId] = useState<string | null>(null);
+
+  const [ctxMenu, setCtxMenu] = useState<{
+    x: number;
+    y: number;
+    layer: GisLayer;
+    targetIds: string[];
+  } | null>(null);
 
   // Modal Data Frame CRS
   const [crsModalOpen, setCrsModalOpen] = useState(false);
   const [selectedCrs, setSelectedCrs] = useState<string>(dataFrame.crs);
   const [customEpsg, setCustomEpsg] = useState('');
+
+  // State ArcCatalog Folder Connections di Tab Browser
+  const [connectedFolders, setConnectedFolders] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('tdahub_catalog_folders');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [pickingFolder, setPickingFolder] = useState(false);
+  const [manualInputOpen, setManualInputOpen] = useState(false);
+  const [newFolderInput, setNewFolderInput] = useState('');
+  const [activeRootFolder, setActiveRootFolder] = useState<string | null>(null);
+  const [currentBrowsePath, setCurrentBrowsePath] = useState<string | null>(null);
+  const [parentBrowsePath, setParentBrowsePath] = useState<string | null>(null);
+  const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+
+  // Sinkronkan selectedLayerIds saat ada layer dihapus atau layer baru masuk
+  useEffect(() => {
+    const validIds = new Set(layers.map((l) => l.id));
+    setSelectedLayerIds((prev) => {
+      const filtered = prev.filter((id) => validIds.has(id));
+      if (filtered.length === 0 && activeLayerId && validIds.has(activeLayerId)) {
+        return [activeLayerId];
+      }
+      return filtered;
+    });
+  }, [layers, activeLayerId]);
+
+  const saveConnectedFolders = (next: string[]) => {
+    setConnectedFolders(next);
+    try {
+      localStorage.setItem('tdahub_catalog_folders', JSON.stringify(next));
+    } catch {
+      // Abaikan jika storage penuh
+    }
+  };
+
+  const openCatalogFolder = async (folderPath: string, rootPath?: string) => {
+    setCatalogLoading(true);
+    setCatalogError(null);
+    if (rootPath !== undefined) setActiveRootFolder(rootPath);
+    try {
+      const res = await fetch(
+        `/api/geo/browse-folder?path=${encodeURIComponent(folderPath)}`,
+        {
+          headers: { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` },
+        },
+      );
+      const data = await bacaJson(res);
+      if (!res.ok) throw new Error(data.detail || `Error ${res.status}: Gagal membuka folder`);
+      setCurrentBrowsePath(data.current_path);
+      setParentBrowsePath(data.parent_path);
+      setCatalogItems(data.items || []);
+    } catch (err: unknown) {
+      setCurrentBrowsePath(folderPath);
+      setCatalogItems([]);
+      setCatalogError(err instanceof Error ? err.message : 'Gagal membaca isi folder');
+    } finally {
+      setCatalogLoading(false);
+    }
+  };
+
+  // Buka Dialog Folder Asli Windows Explorer (tanpa ketik path)
+  const handlePickFolderViaExplorer = async () => {
+    setPickingFolder(true);
+    setCatalogError(null);
+    try {
+      const res = await fetch('/api/geo/pilih-folder-dialog', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` },
+      });
+      const data = await bacaJson(res);
+      if (!res.ok) throw new Error(data.detail || 'Gagal membuka dialog folder');
+      if (data.cancelled || !data.path) return;
+
+      const folderPath: string = data.path;
+      if (!connectedFolders.includes(folderPath)) {
+        saveConnectedFolders([...connectedFolders, folderPath]);
+      }
+      await openCatalogFolder(folderPath, folderPath);
+    } catch (err: unknown) {
+      setCatalogError(err instanceof Error ? err.message : 'Gagal memilih folder');
+    } finally {
+      setPickingFolder(false);
+    }
+  };
+
+  const handleLoadLocalDataset = async (filePath: string) => {
+    try {
+      const res = await fetch('/api/geo/inspeksi-lokal', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${localStorage.getItem('token') ?? ''}`,
+        },
+        body: JSON.stringify({ path_lokal: filePath }),
+      });
+      const data = await bacaJson(res);
+      if (!res.ok) throw new Error(data.detail || 'Gagal membaca file lokal');
+
+      const fileName = filePath.split(/[\\/]/).pop() || 'Dataset Lokal';
+      const jenisDefault = /(^|[^a-z])(dsm|dem|dtm)([^a-z]|$)/i.test(fileName)
+        ? 'dsm'
+        : 'ortho';
+
+      useGisStore.setState({
+        importWizard: {
+          open: true,
+          step:
+            data.status === 'perlu_konfirmasi' || !data.crs
+              ? 'confirm-crs'
+              : 'importing',
+          current: { nama: fileName, files: [] },
+          queue: [],
+          inspeksi: data,
+          masalah: data.masalah || [],
+          error: null,
+          uploadProgress: 100,
+          ortho: { jenis: jenisDefault },
+        },
+      });
+
+      if (data.crs && data.status !== 'perlu_konfirmasi') {
+        await useGisStore.getState().confirmImportCrs(data.crs, jenisDefault);
+      }
+    } catch (err: unknown) {
+      useGisStore
+        .getState()
+        .notify(err instanceof Error ? err.message : 'Gagal memuat file lokal', 'error');
+    }
+  };
+
+  // Dengarkan event drop file katalog ke atas kanvas peta
+  useEffect(() => {
+    const onMapDropCatalog = (e: Event) => {
+      const custom = e as CustomEvent<{ path?: string }>;
+      if (custom.detail?.path) {
+        void handleLoadLocalDataset(custom.detail.path);
+      }
+    };
+    window.addEventListener('tdahub:drop-catalog-file', onMapDropCatalog);
+    return () => window.removeEventListener('tdahub:drop-catalog-file', onMapDropCatalog);
+  }, []);
+
+  const formatBytes = (bytes: number) => {
+    if (!bytes) return '';
+    if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+    if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+    return `${Math.round(bytes / 1024)} KB`;
+  };
 
   const filteredLayers = layers.filter((l) =>
     l.name.toLowerCase().includes(filterText.toLowerCase()),
@@ -62,6 +247,45 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
     if (firstType.endsWith('Point')) return 'point';
     if (firstType.endsWith('LineString')) return 'line';
     return 'polygon';
+  };
+
+  const handleSelectLayerRow = (e: React.MouseEvent, layer: GisLayer, index: number) => {
+    const isToggle = e.ctrlKey || e.metaKey;
+    const isRange = e.shiftKey;
+
+    if (isRange && anchorLayerId) {
+      const anchorIdx = filteredLayers.findIndex((l) => l.id === anchorLayerId);
+      if (anchorIdx !== -1) {
+        const start = Math.min(anchorIdx, index);
+        const end = Math.max(anchorIdx, index);
+        const rangeIds = filteredLayers.slice(start, end + 1).map((l) => l.id);
+
+        if (isToggle) {
+          setSelectedLayerIds((prev) => Array.from(new Set([...prev, ...rangeIds])));
+        } else {
+          setSelectedLayerIds(rangeIds);
+        }
+        setActiveLayer(layer.id);
+        return;
+      }
+    }
+
+    if (isToggle) {
+      setSelectedLayerIds((prev) => {
+        const exists = prev.includes(layer.id);
+        const next = exists ? prev.filter((id) => id !== layer.id) : [...prev, layer.id];
+        if (next.length > 0) {
+          setActiveLayer(next[next.length - 1]);
+        }
+        return next;
+      });
+      setAnchorLayerId(layer.id);
+      return;
+    }
+
+    setSelectedLayerIds([layer.id]);
+    setAnchorLayerId(layer.id);
+    setActiveLayer(layer.id);
   };
 
   const handleDropReorder = (targetIdx: number) => {
@@ -99,6 +323,17 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
 
     if (isEditingThis) stopEditing();
     else startEditing({ type: 'layer', layerId: layer.id });
+    setCtxMenu(null);
+  };
+
+  const handleDeleteTargets = (targetIds: string[]) => {
+    targetIds.forEach((id) => removeLayer(id));
+    setSelectedLayerIds((prev) => prev.filter((id) => !targetIds.includes(id)));
+    setCtxMenu(null);
+  };
+
+  const handleBatchVisibility = (targetIds: string[], visible: boolean) => {
+    targetIds.forEach((id) => setLayerVisible(id, visible));
     setCtxMenu(null);
   };
 
@@ -194,19 +429,38 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
               </div>
             </div>
 
-            {/* Drawing Order Bar */}
+            {/* Drawing Order Bar + Indikator Multi-Select */}
             <div className="px-3 py-1.5 bg-slate-100/80 border-b border-slate-200 flex items-center justify-between text-[11px] font-semibold text-slate-600">
-              <span>Drawing Order</span>
-              <button
-                onClick={onOpenImport}
-                title="Add Data Layer (.shp, .tif, .gpkg, .kml, .geojson)"
-                className="p-0.5 hover:text-blue-600 flex items-center gap-1"
-              >
-                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                  <line x1="12" y1="5" x2="12" y2="19" />
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                </svg>
-              </button>
+              <div className="flex items-center gap-1.5">
+                <span>Drawing Order</span>
+                {selectedLayerIds.length > 1 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-blue-600 text-white text-[9.5px] font-bold">
+                    {selectedLayerIds.length} terpilih
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1">
+                {selectedLayerIds.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteTargets(selectedLayerIds)}
+                    title={`Hapus ${selectedLayerIds.length} layer terpilih`}
+                    className="px-1.5 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-[10px] font-semibold transition"
+                  >
+                    Hapus ({selectedLayerIds.length})
+                  </button>
+                )}
+                <button
+                  onClick={onOpenImport}
+                  title="Add Data Layer (.shp, .tif, .gpkg, .kml, .geojson)"
+                  className="p-0.5 hover:text-blue-600 flex items-center gap-1"
+                >
+                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                </button>
+              </div>
             </div>
 
             {/* Kartu Data Frame + Daftar Layer */}
@@ -243,10 +497,13 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
                   </span>
                 </div>
 
-                {/* Daftar Layer (Drag-and-Drop) */}
+                {/* Daftar Layer (Drag-and-Drop + Multi-Select Ctrl/Shift) */}
                 <div className="p-1.5 space-y-1 bg-white">
                   {filteredLayers.map((layer, index) => {
-                    const isSelected = activeLayerId === layer.id;
+                    const isSelected =
+                      selectedLayerIds.includes(layer.id) || activeLayerId === layer.id;
+                    const showQuickStyle =
+                      selectedLayerIds.length <= 1 && activeLayerId === layer.id;
                     const isEditingThis =
                       editor.active &&
                       editor.target?.type === 'layer' &&
@@ -269,18 +526,26 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
                         }}
                         onDragOver={(e) => e.preventDefault()}
                         onDrop={() => handleDropReorder(index)}
-                        onClick={() => setActiveLayer(layer.id)}
+                        onClick={(e) => handleSelectLayerRow(e, layer, index)}
                         onContextMenu={(e) => {
                           e.preventDefault();
+                          const targetIds = selectedLayerIds.includes(layer.id)
+                            ? selectedLayerIds
+                            : [layer.id];
+
+                          if (!selectedLayerIds.includes(layer.id)) {
+                            setSelectedLayerIds([layer.id]);
+                            setAnchorLayerId(layer.id);
+                          }
                           setActiveLayer(layer.id);
-                          setCtxMenu({ x: e.clientX, y: e.clientY, layer });
+                          setCtxMenu({ x: e.clientX, y: e.clientY, layer, targetIds });
                         }}
-                        title="Klik kanan untuk opsi Layer (Zoom to Layer, Editor, Symbology, Attributes, Query, Export, Delete)"
+                        title="Klik untuk pilih • Ctrl+Klik untuk pilih banyak • Shift+Klik untuk pilih rentang • Klik kanan untuk opsi"
                         className={`px-2 py-1.5 rounded-lg transition cursor-context-menu ${
                           isEditingThis
                             ? 'bg-emerald-50 border border-emerald-300'
                             : isSelected
-                              ? 'bg-blue-50/80 border border-blue-200'
+                              ? 'bg-blue-50/90 border border-blue-300 shadow-2xs'
                               : 'hover:bg-slate-100/80 border border-transparent'
                         }`}
                       >
@@ -351,8 +616,8 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
                           </div>
                         </div>
 
-                        {/* Kontrol Quick-Style: Opasitas + Size saat layer dipilih */}
-                        {isSelected && (() => {
+                        {/* Kontrol Quick-Style: Opasitas + Size saat 1 layer aktif dipilih */}
+                        {showQuickStyle && (() => {
                           const isPoint = geomType === 'point';
 
                           return (
@@ -375,7 +640,6 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
                               onClick={(e) => e.stopPropagation()}
                               className="mt-1.5 pt-1.5 border-t border-slate-200/70 space-y-1.5 text-[10px] text-slate-500"
                             >
-                              {/* Slider Opasitas (Semua jenis layer: Polygon, Line, Point, Raster) */}
                               <div className="flex items-center gap-2">
                                 <span className="w-12 shrink-0">Opasitas:</span>
                                 <input
@@ -394,7 +658,6 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
                                 </span>
                               </div>
 
-                              {/* Slider Size (Semua layer vektor: Point, Line, maupun Polygon) */}
                               {layer.kind === 'vector-import' && (
                                 <div className="flex items-center gap-2">
                                   <span className="w-12 shrink-0">
@@ -522,119 +785,395 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
             </div>
           </div>
         ) : (
-          /* TAB 2: BROWSER KATALOG DATA */
-          <div className="flex-1 overflow-y-auto p-3 space-y-3 bg-white">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Katalog Data & Berkas Lokal
+          /* TAB 2: BROWSER KATALOG DATA (ARCCATALOG STYLE + EXPLORER PICKER) */
+          <div className="flex-1 flex flex-col overflow-hidden bg-white">
+            {/* Tombol Unggah Dataset Spasial */}
+            <div className="p-2.5 border-b border-slate-200 bg-slate-50/60">
+              <div
+                onClick={onOpenImport}
+                className="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-blue-50/60 hover:border-blue-300 cursor-pointer flex items-center justify-between transition shadow-2xs"
+              >
+                <div>
+                  <div className="font-semibold text-slate-800 text-xs">Unggah Dataset Spasial</div>
+                  <div className="text-[10px] text-slate-500">
+                    Shapefile (.shp+.shx/.dbf/.prj), GeoJSON, GPKG, GeoTIFF
+                  </div>
+                </div>
+                <span className="text-[10px] font-semibold text-blue-600">+ Impor</span>
+              </div>
             </div>
-            <div
-              onClick={onOpenImport}
-              className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-blue-50/60 cursor-pointer flex items-center justify-between transition"
-            >
-              <div>
-                <div className="font-semibold text-slate-800">Unggah Dataset Spasial</div>
-                <div className="text-[10px] text-slate-500">
-                  Shapefile (.shp+.shx/.dbf/.prj), GeoJSON, GPKG, GeoTIFF
+
+            {/* Header Folder Connections (Langsung Buka Dialog Explorer) */}
+            <div className="px-2.5 py-1.5 bg-slate-100/90 border-b border-slate-200 flex items-center justify-between gap-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 truncate">
+                Folder Connections
+              </span>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setManualInputOpen((v) => !v)}
+                  title="Ketik path manual"
+                  className="px-1.5 py-0.5 rounded bg-white hover:bg-slate-200 text-slate-600 border border-slate-200 text-[10px] font-medium transition"
+                >
+                  Path
+                </button>
+                <button
+                  type="button"
+                  disabled={pickingFolder}
+                  onClick={handlePickFolderViaExplorer}
+                  title="Pilih Folder langsung lewat File Explorer"
+                  className="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-[10px] font-semibold flex items-center gap-1 transition shadow-2xs"
+                >
+                  <span>{pickingFolder ? 'Memilih...' : '+ Connect Folder'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Opsional: Input Manual Path jika tombol Path ditekan */}
+            {manualInputOpen && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const cleaned = newFolderInput.trim().replace(/^"+|"+$/g, '');
+                  if (!cleaned) return;
+                  if (!connectedFolders.includes(cleaned)) {
+                    saveConnectedFolders([...connectedFolders, cleaned]);
+                  }
+                  setNewFolderInput('');
+                  setManualInputOpen(false);
+                  void openCatalogFolder(cleaned, cleaned);
+                }}
+                className="p-2 bg-blue-50/70 border-b border-blue-200 flex items-center gap-1"
+              >
+                <input
+                  type="text"
+                  value={newFolderInput}
+                  onChange={(e) => setNewFolderInput(e.target.value)}
+                  placeholder="D:\Data_Drone"
+                  autoFocus
+                  className="flex-1 min-w-0 px-2 py-1 bg-white border border-blue-300 rounded font-mono text-[10.5px] text-slate-800 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="px-2 py-1 text-[10px] bg-blue-600 text-white font-semibold rounded hover:bg-blue-700 shrink-0"
+                >
+                  OK
+                </button>
+              </form>
+            )}
+
+            {/* Daftar Folder Terhubung */}
+            <div className="border-b border-slate-200 max-h-32 overflow-y-auto divide-y divide-slate-100 shrink-0">
+              {connectedFolders.length === 0 ? (
+                <div className="p-3 text-center text-[11px] text-slate-400">
+                  Klik <b>+ Connect Folder</b> untuk memilih folder langsung di File Explorer.
+                </div>
+              ) : (
+                connectedFolders.map((folder) => {
+                  const folderName = folder.split(/[\\/]/).filter(Boolean).pop() || folder;
+                  const isActiveRoot = activeRootFolder === folder;
+                  return (
+                    <div
+                      key={folder}
+                      onClick={() => void openCatalogFolder(folder, folder)}
+                      title={`Klik untuk membuka isi ${folder}`}
+                      className={`px-2.5 py-1.5 flex items-center justify-between gap-1.5 cursor-pointer text-xs transition ${
+                        isActiveRoot
+                          ? 'bg-amber-50 text-amber-900 font-semibold'
+                          : 'hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <svg
+                          className="w-4 h-4 text-amber-500 shrink-0"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                        >
+                          <path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z" />
+                        </svg>
+                        <div className="min-w-0">
+                          <div className="truncate text-[11.5px]">{folderName}</div>
+                          <div className="truncate text-[9.5px] font-mono text-slate-400">
+                            {folder}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const next = connectedFolders.filter((f) => f !== folder);
+                          saveConnectedFolders(next);
+                          if (activeRootFolder === folder) {
+                            setActiveRootFolder(null);
+                            setCurrentBrowsePath(null);
+                            setCatalogItems([]);
+                            setCatalogError(null);
+                          }
+                        }}
+                        title="Putuskan koneksi folder ini"
+                        className="text-slate-400 hover:text-rose-600 px-1 text-xs font-bold"
+                      >
+                        &times;
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Isi Folder Aktif (Sub-folder & File Spasial — Bisa Klik / Double-Click / Drag) */}
+            {currentBrowsePath && (
+              <div className="flex-1 flex flex-col overflow-hidden">
+                {/* Breadcrumb & Tombol Up / Refresh */}
+                <div className="px-2 py-1.5 bg-slate-50 border-b border-slate-200 flex items-center gap-1 shrink-0">
+                  {parentBrowsePath && currentBrowsePath !== activeRootFolder && (
+                    <button
+                      type="button"
+                      onClick={() => void openCatalogFolder(parentBrowsePath)}
+                      title="Kembali ke folder induk"
+                      className="p-1 rounded hover:bg-slate-200 text-slate-600 shrink-0"
+                    >
+                      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                        <polyline points="15 18 9 12 15 6" />
+                      </svg>
+                    </button>
+                  )}
+                  <div
+                    title={currentBrowsePath}
+                    className="flex-1 truncate font-mono text-[10px] text-slate-600 px-1"
+                  >
+                    {currentBrowsePath}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void openCatalogFolder(currentBrowsePath)}
+                    title="Muat ulang isi folder"
+                    className="p-1 rounded hover:bg-slate-200 text-slate-600 shrink-0"
+                  >
+                    <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                      <polyline points="23 4 23 10 17 10" />
+                      <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                    </svg>
+                  </button>
+                </div>
+
+                {/* List Item */}
+                <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+                  {catalogLoading ? (
+                    <div className="p-4 text-center text-[11px] text-slate-400">
+                      Memindai isi folder...
+                    </div>
+                  ) : catalogError ? (
+                    <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-700">
+                      {catalogError}
+                    </div>
+                  ) : catalogItems.length === 0 ? (
+                    <div className="p-4 text-center text-[11px] text-slate-400">
+                      Tidak ada sub-folder atau dataset spasial (.tif, .shp, .gpkg, .geojson, .kml) di folder ini.
+                    </div>
+                  ) : (
+                    catalogItems.map((item) =>
+                      item.is_dir ? (
+                        <div
+                          key={item.path}
+                          onClick={() => void openCatalogFolder(item.path)}
+                          className="px-2 py-1.5 rounded-lg hover:bg-amber-50/80 flex items-center gap-2 cursor-pointer text-xs text-slate-700 transition"
+                        >
+                          <svg
+                            className="w-3.5 h-3.5 text-amber-500 shrink-0"
+                            viewBox="0 0 24 24"
+                            fill="currentColor"
+                          >
+                            <path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z" />
+                          </svg>
+                          <span className="truncate font-medium">{item.name}</span>
+                        </div>
+                      ) : (
+                        <div
+                          key={item.path}
+                          draggable
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData('application/x-tdahub-catalog-path', item.path);
+                            e.dataTransfer.effectAllowed = 'copy';
+                          }}
+                          onDoubleClick={() => void handleLoadLocalDataset(item.path)}
+                          title="Drag ke peta, klik dua kali, atau klik + Muat"
+                          className="px-2 py-1.5 rounded-lg hover:bg-blue-50/80 flex items-center justify-between gap-1.5 cursor-grab active:cursor-grabbing group transition"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            {item.ext === '.tif' || item.ext === '.tiff' ? (
+                              <svg
+                                className="w-3.5 h-3.5 text-purple-600 shrink-0"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                              >
+                                <rect x="3" y="3" width="18" height="18" rx="2" />
+                                <circle cx="8.5" cy="8.5" r="1.5" />
+                                <polyline points="21 15 16 10 5 21" />
+                              </svg>
+                            ) : (
+                              <svg
+                                className="w-3.5 h-3.5 text-emerald-600 shrink-0"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                              >
+                                <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                                <polyline points="2 17 12 22 22 17" />
+                                <polyline points="2 12 12 17 22 12" />
+                              </svg>
+                            )}
+                            <div className="min-w-0">
+                              <div className="truncate text-[11px] font-medium text-slate-800">
+                                {item.name}
+                              </div>
+                              <div className="text-[9.5px] font-mono text-slate-400">
+                                {formatBytes(item.size_bytes)}
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleLoadLocalDataset(item.path)}
+                            className="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px] font-semibold opacity-90 group-hover:opacity-100 hover:bg-blue-700 shrink-0"
+                          >
+                            + Muat
+                          </button>
+                        </div>
+                      ),
+                    )
+                  )}
                 </div>
               </div>
-              <span className="text-[10px] font-semibold text-blue-600">+ Impor</span>
-            </div>
+            )}
           </div>
         )}
       </aside>
 
-      {/* Context Menu Klik Kanan Layer */}
+      {/* Context Menu Klik Kanan Layer (Mendukung Single & Multi-Select) */}
       {ctxMenu && (
         <div
           style={{
             left: Math.min(ctxMenu.x, window.innerWidth - 220),
             top: Math.min(ctxMenu.y, window.innerHeight - 280),
           }}
-          className="fixed z-50 w-52 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 text-xs text-slate-700"
+          className="fixed z-50 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 text-xs text-slate-700"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
         >
           <div className="px-3 py-1.5 border-b border-slate-100 font-bold text-slate-900 truncate text-[11px] bg-slate-50/80">
-            {ctxMenu.layer.name}
+            {ctxMenu.targetIds.length > 1
+              ? `${ctxMenu.targetIds.length} Layer Terpilih`
+              : ctxMenu.layer.name}
           </div>
 
-          <button
-            type="button"
-            onClick={() => handleZoomToLayer(ctxMenu.layer)}
-            className="w-full px-3 py-2 text-left hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 font-semibold text-blue-600 transition border-b border-slate-100"
-          >
-            <span>Zoom to Layer</span>
-          </button>
-
-          {ctxMenu.layer.kind === 'vector-import' && (
+          {ctxMenu.targetIds.length > 1 ? (
             <>
               <button
                 type="button"
-                onClick={() => handleToggleEditorLayer(ctxMenu.layer)}
-                className="w-full px-3 py-2 text-left hover:bg-emerald-50 hover:text-emerald-700 flex items-center gap-2.5 font-medium transition"
+                onClick={() => handleBatchVisibility(ctxMenu.targetIds, true)}
+                className="w-full px-3 py-2 text-left hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 font-medium transition"
               >
-                <span>
-                  {editor.active &&
-                  editor.target?.type === 'layer' &&
-                  editor.target.layerId === ctxMenu.layer.id
-                    ? 'Stop Editing Layer'
-                    : 'Editor (Start Editing)'}
-                </span>
+                <span>Tampilkan Semua ({ctxMenu.targetIds.length})</span>
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  onOpenSymbology(ctxMenu.layer.id);
-                  setCtxMenu(null);
-                }}
+                onClick={() => handleBatchVisibility(ctxMenu.targetIds, false)}
                 className="w-full px-3 py-2 text-left hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 font-medium transition"
               >
-                <span>Symbology...</span>
+                <span>Sembunyikan Semua ({ctxMenu.targetIds.length})</span>
               </button>
+              <div className="my-1 border-t border-slate-100" />
               <button
                 type="button"
-                onClick={() => {
-                  onOpenAttributes(ctxMenu.layer.id);
-                  setCtxMenu(null);
-                }}
-                className="w-full px-3 py-2 text-left hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 font-medium transition"
+                onClick={() => handleDeleteTargets(ctxMenu.targetIds)}
+                className="w-full px-3 py-2 text-left hover:bg-rose-50 text-rose-600 flex items-center gap-2.5 font-semibold transition"
               >
-                <span>Table of Attributes</span>
+                <span>Delete {ctxMenu.targetIds.length} Layers</span>
               </button>
+            </>
+          ) : (
+            <>
               <button
                 type="button"
-                onClick={() => {
-                  onOpenQuery(ctxMenu.layer.id);
-                  setCtxMenu(null);
-                }}
-                className="w-full px-3 py-2 text-left hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 font-medium transition"
+                onClick={() => handleZoomToLayer(ctxMenu.layer)}
+                className="w-full px-3 py-2 text-left hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 font-semibold text-blue-600 transition border-b border-slate-100"
               >
-                <span>Query (Filter Atribut)</span>
+                <span>Zoom to Layer</span>
               </button>
+
+              {ctxMenu.layer.kind === 'vector-import' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleEditorLayer(ctxMenu.layer)}
+                    className="w-full px-3 py-2 text-left hover:bg-emerald-50 hover:text-emerald-700 flex items-center gap-2.5 font-medium transition"
+                  >
+                    <span>
+                      {editor.active &&
+                      editor.target?.type === 'layer' &&
+                      editor.target.layerId === ctxMenu.layer.id
+                        ? 'Stop Editing Layer'
+                        : 'Editor (Start Editing)'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenSymbology(ctxMenu.layer.id);
+                      setCtxMenu(null);
+                    }}
+                    className="w-full px-3 py-2 text-left hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 font-medium transition"
+                  >
+                    <span>Symbology...</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenAttributes(ctxMenu.layer.id);
+                      setCtxMenu(null);
+                    }}
+                    className="w-full px-3 py-2 text-left hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 font-medium transition"
+                  >
+                    <span>Table of Attributes</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenQuery(ctxMenu.layer.id);
+                      setCtxMenu(null);
+                    }}
+                    className="w-full px-3 py-2 text-left hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 font-medium transition"
+                  >
+                    <span>Query (Filter Atribut)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenExport(ctxMenu.layer.id);
+                      setCtxMenu(null);
+                    }}
+                    className="w-full px-3 py-2 text-left hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 font-medium transition"
+                  >
+                    <span>Export Data (G5)...</span>
+                  </button>
+                </>
+              )}
+
+              <div className="my-1 border-t border-slate-100" />
               <button
                 type="button"
-                onClick={() => {
-                  onOpenExport(ctxMenu.layer.id);
-                  setCtxMenu(null);
-                }}
-                className="w-full px-3 py-2 text-left hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 font-medium transition"
+                onClick={() => handleDeleteTargets([ctxMenu.layer.id])}
+                className="w-full px-3 py-2 text-left hover:bg-rose-50 text-rose-600 flex items-center gap-2.5 font-semibold transition"
               >
-                <span>Export Data (G5)...</span>
+                <span>Delete Layer</span>
               </button>
             </>
           )}
-
-          <div className="my-1 border-t border-slate-100" />
-          <button
-            type="button"
-            onClick={() => {
-              removeLayer(ctxMenu.layer.id);
-              setCtxMenu(null);
-            }}
-            className="w-full px-3 py-2 text-left hover:bg-rose-50 text-rose-600 flex items-center gap-2.5 font-semibold transition"
-          >
-            <span>Delete Layer</span>
-          </button>
         </div>
       )}
 

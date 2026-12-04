@@ -1,9 +1,64 @@
 from __future__ import annotations
 
-from dataclasses import asdict
-from pathlib import Path
-import shutil
+import os
 import sys
+from pathlib import Path
+import subprocess
+
+def _isolasi_proj_gdal() -> None:
+    proj_dir = None
+    try:
+        import pyproj.datadir
+        candidate = Path(pyproj.datadir.get_data_dir())
+        if (candidate / "proj.db").exists():
+            proj_dir = str(candidate)
+    except Exception:
+        pass
+
+    if not proj_dir:
+        for base in (Path(sys.prefix), Path.home() / "AppData" / "Roaming" / "Python" / f"Python{sys.version_info.major}{sys.version_info.minor}"):
+            for p in (
+                base / "Lib" / "site-packages" / "pyproj" / "proj_dir" / "share" / "proj",
+                base / "site-packages" / "pyproj" / "proj_dir" / "share" / "proj",
+                base / "Lib" / "site-packages" / "rasterio" / "proj_data",
+                base / "site-packages" / "rasterio" / "proj_data",
+            ):
+                if (p / "proj.db").exists():
+                    proj_dir = str(p)
+                    break
+            if proj_dir:
+                break
+
+    if proj_dir:
+        os.environ["PROJ_LIB"] = proj_dir
+        os.environ["PROJ_DATA"] = proj_dir
+        try:
+            import pyproj.datadir
+            pyproj.datadir.set_data_dir(proj_dir)
+        except Exception:
+            pass
+        try:
+            from osgeo import osr, gdal
+            osr.SetPROJSearchPaths([proj_dir])
+            gdal.SetConfigOption("PROJ_LIB", proj_dir)
+            gdal.SetConfigOption("PROJ_DATA", proj_dir)
+        except Exception:
+            pass
+
+    try:
+        import rasterio
+        gdal_dir = Path(rasterio.__file__).resolve().parent / "gdal_data"
+        if gdal_dir.exists():
+            os.environ["GDAL_DATA"] = str(gdal_dir)
+            from osgeo import gdal
+            gdal.SetConfigOption("GDAL_DATA", str(gdal_dir))
+    except Exception:
+        pass
+
+_isolasi_proj_gdal()
+
+from dataclasses import asdict
+import shutil
 import uuid
 from typing import Annotated, Literal
 
@@ -19,7 +74,6 @@ from terra_geo.cog import buat_cog
 from terra_geo.inspeksi import inspeksi_file, terapkan_konfirmasi
 from terra_geo.measure import luas_geodesik, panjang_geodesik
 from terra_geo.vector import ekspor_vektor, reproyeksi_vektor
-
 router = APIRouter(prefix="/api/geo", tags=["Geoprocessing"])
 
 WORKSPACE_DIR = Path(__file__).resolve().parent.parent / "storage"
@@ -81,6 +135,9 @@ def _ambil_file_sumber(file_id: str) -> Path:
     return kandidat[0]
 
 
+class InspeksiLokalRequest(BaseModel):
+    path_lokal: str
+
 # G1: Inspeksi file (mendukung multi-berkas Shapefile: .shp + .shx + .dbf + .prj)
 @router.post("/inspeksi")
 async def api_inspeksi(
@@ -97,6 +154,130 @@ async def api_inspeksi(
     hasil = inspeksi_file(utama)
     return {"file_id": file_id, **asdict(hasil)}
 
+
+# G1: Inspeksi langsung dari path disk lokal (tanpa upload HTTP untuk file > 1 GB)
+@router.post("/inspeksi-lokal")
+def api_inspeksi_lokal(req: InspeksiLokalRequest):
+    sumber_asli = Path(req.path_lokal.strip().strip('"'))
+    if not sumber_asli.exists() or not sumber_asli.is_file():
+        raise HTTPException(status_code=404, detail=f"File tidak ditemukan: {sumber_asli}")
+    if sumber_asli.suffix.lower() not in EKSTENSI_UTAMA:
+        raise HTTPException(status_code=400, detail=f"Ekstensi tidak didukung: {sumber_asli.suffix}")
+
+    file_id = str(uuid.uuid4())
+    folder = WORKSPACE_DIR / file_id
+    folder.mkdir(parents=True, exist_ok=True)
+    tujuan = folder / _nama_aman(sumber_asli.name)
+
+    # Buat hardlink / symlink agar instan (0 detik, tanpa menyalin gigabyte data)
+    try:
+        os.link(sumber_asli, tujuan)
+    except OSError:
+        try:
+            os.symlink(sumber_asli, tujuan)
+        except OSError:
+            shutil.copy2(sumber_asli, tujuan)
+
+    # Jika Shapefile lokal, tautkan juga berkas pendamping (.shx, .dbf, .prj, .cpg, .qpj)
+    if sumber_asli.suffix.lower() == ".shp":
+        for ext in (".shx", ".dbf", ".prj", ".cpg", ".qpj"):
+            pendamping = sumber_asli.with_suffix(ext)
+            if pendamping.exists():
+                tujuan_pendamping = folder / pendamping.name
+                try:
+                    os.link(pendamping, tujuan_pendamping)
+                except OSError:
+                    shutil.copy2(pendamping, tujuan_pendamping)
+
+    hasil = inspeksi_file(tujuan)
+    return {"file_id": file_id, **asdict(hasil)}
+
+# G1: Browser Folder
+_SKRIP_DIALOG = """
+import tkinter
+from tkinter import filedialog
+
+root = tkinter.Tk()
+root.withdraw()
+root.attributes("-topmost", True)
+root.update()
+path = filedialog.askdirectory(
+    parent=root, title="Pilih Folder Kerja Data Spasial", mustexist=True
+)
+root.destroy()
+print(path or "")
+"""
+
+
+@router.post("/pilih-folder-dialog")
+def api_pilih_folder_dialog():
+    """Membuka dialog pemilih folder Windows di komputer yang menjalankan backend."""
+    try:
+        hasil = subprocess.run(
+            [sys.executable, "-c", _SKRIP_DIALOG],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+            timeout=300,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except subprocess.TimeoutExpired:
+        raise HTTPException(status_code=408, detail="Dialog folder terlalu lama tidak dijawab.")
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Gagal menjalankan dialog folder: {exc}")
+    if hasil.returncode != 0:
+        baris = (hasil.stderr or "").strip().splitlines()
+        pesan = baris[-1] if baris else f"kode keluar {hasil.returncode}"
+        raise HTTPException(status_code=500, detail=f"Dialog folder gagal: {pesan}")
+    folder_terpilih = (hasil.stdout or "").strip()
+    if not folder_terpilih:
+        return {"cancelled": True, "path": None}
+    return {"cancelled": False, "path": str(Path(folder_terpilih))}
+
+
+@router.get("/browse-folder")
+def api_browse_folder(path: str):
+    target = Path(path.strip().strip('"'))
+    if not target.exists() or not target.is_dir():
+        raise HTTPException(status_code=404, detail=f"Folder tidak ditemukan: {target}")
+
+    items: list[dict] = []
+    try:
+        entries = list(target.iterdir())
+    except PermissionError:
+        raise HTTPException(status_code=403, detail=f"Akses ditolak ke folder: {target}")
+    except OSError as exc:
+        raise HTTPException(status_code=400, detail=f"Folder tidak bisa dibaca: {exc}")
+
+    for entry in entries:
+        if entry.name.startswith(".") or entry.name.startswith("$"):
+            continue
+        # Satu entri yang terkunci tidak boleh menggagalkan seluruh daftar
+        try:
+            is_dir = entry.is_dir()
+            ext = "" if is_dir else entry.suffix.lower()
+            if not is_dir and (ext not in EKSTENSI_UTAMA or not entry.is_file()):
+                continue
+            size_b = 0 if is_dir else entry.stat().st_size
+        except OSError:
+            continue
+        items.append({
+            "name": entry.name,
+            "path": str(entry),
+            "is_dir": is_dir,
+            "ext": ext,
+            "size_bytes": size_b,
+        })
+    items.sort(key=lambda i: (not i["is_dir"], i["name"].lower()))
+
+    parent_path = str(target.parent) if target.parent != target else None
+    return {
+        "current_path": str(target),
+        "parent_path": parent_path,
+        "items": items,
+    }
 # G1: Konfirmasi CRS
 @router.post("/konfirmasi-crs")
 def api_konfirmasi_crs(req: KonfirmasiCRSRequest):

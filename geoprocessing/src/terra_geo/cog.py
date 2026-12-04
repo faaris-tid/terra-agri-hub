@@ -57,15 +57,15 @@ def _normalisasi_epsg(crs_str: str) -> str:
 
 
 def _pilih_kompresi_ortho(preferensi: str | None = None) -> tuple[str, dict[str, str]]:
-    """Memilih WEBP atau JPEG (YCbCr, kualitas 88) sesuai dukungan driver GDAL."""
+    """Memilih WEBP atau JPEG (YCbCr, kualitas 85) sesuai dukungan driver GDAL."""
     urutan = [preferensi.upper()] if preferensi else ["WEBP", "JPEG"]
     for kandidat in urutan:
         if kandidat == "WEBP":
-            return "WEBP", {"COMPRESS": "WEBP", "QUALITY": "88"}
+            return "WEBP", {"COMPRESS": "WEBP", "QUALITY": "85"}
         if kandidat == "JPEG":
             return "JPEG", {
                 "COMPRESS": "JPEG",
-                "QUALITY": "88",
+                "QUALITY": "85",
                 "PHOTOMETRIC": "YCBCR",
             }
     raise ValueError(f"Kompresi ortho tidak didukung: {preferensi!r}")
@@ -99,7 +99,7 @@ def buat_cog(
     kompresi: str | None = None,
     izinkan_timpa_crs: bool = False,
 ) -> MetadataCOG:
-    """Mengonversi GeoTIFF (ortho atau dsm) menjadi Cloud Optimized GeoTIFF (COG)."""
+    """Mengonversi GeoTIFF (ortho atau dsm) menjadi Cloud Optimized GeoTIFF (COG) secara multi-thread."""
     _cek_dependensi()
 
     if jenis not in ("ortho", "dsm"):
@@ -137,48 +137,60 @@ def buat_cog(
     keluar.parent.mkdir(parents=True, exist_ok=True)
     ukuran_sebelum = sumber.stat().st_size
 
-    with rasterio.open(sumber) as src:
-        # Tangani kasus jika file belum punya CRS di header tetapi sudah dikonfirmasi via crs_sumber
-        crs_efektif_sumber = src.crs or CRS.from_string(crs_sumber_norm)
-        if izinkan_timpa_crs or src.crs is None:
-            crs_efektif_sumber = CRS.from_string(crs_sumber_norm)
+    gdal_env_opts = {
+        "GDAL_NUM_THREADS": "ALL_CPUS",
+        "GDAL_CACHEMAX": 1024 * 1024 * 1024,  # 1 GB RAM cache untuk mempercepat tiling & overviews
+        "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
+        "BIGTIFF_OVERVIEW": "IF_SAFER",
+    }
 
-        target_crs_obj = CRS.from_string(crs_tujuan_norm)
-        perlu_reproyeksi = crs_efektif_sumber != target_crs_obj
+    with rasterio.Env(**gdal_env_opts):
+        with rasterio.open(sumber) as src:
+            crs_efektif_sumber = src.crs or CRS.from_string(crs_sumber_norm)
+            if izinkan_timpa_crs or src.crs is None:
+                crs_efektif_sumber = CRS.from_string(crs_sumber_norm)
 
-        # Penanganan khusus alpha/nodata pada ortho dengan kompresi lossy
-        if jenis == "ortho" and src.count == 4 and nama_kompresi == "JPEG":
-            catatan.append(
-                "Band ke-4 (alpha) terdeteksi; JPEG tidak mendukung alpha sehingga dikonversi ke 3 band RGB dengan nodata."
+            target_crs_obj = CRS.from_string(crs_tujuan_norm)
+            perlu_reproyeksi = crs_efektif_sumber != target_crs_obj
+
+            if jenis == "ortho" and src.count == 4 and nama_kompresi == "JPEG":
+                catatan.append(
+                    "Band ke-4 (alpha) terdeteksi; JPEG tidak mendukung alpha sehingga dikonversi ke 3 band RGB dengan nodata."
+                )
+
+            profil_cog: dict[str, str | int | bool] = {
+                "driver": "COG",
+                "BLOCKSIZE": 512,
+                "NUM_THREADS": "ALL_CPUS",
+                "OVERVIEW_RESAMPLING": "AVERAGE",
+                "RESAMPLING": "BILINEAR" if jenis == "ortho" else "NEAREST",
+                "BIGTIFF": "IF_SAFER",
+                **opsi_kompresi,
+            }
+
+            if perlu_reproyeksi or src.crs is None:
+                with WarpedVRT(
+                    src,
+                    src_crs=crs_efektif_sumber,
+                    crs=target_crs_obj,
+                    resampling=Resampling.bilinear if jenis == "ortho" else Resampling.nearest,
+                    warp_extras={"NUM_THREADS": "ALL_CPUS"},
+                ) as vrt:
+                    rio_copy(vrt, keluar, **profil_cog)
+                    catatan.append(f"Direproyeksikan dari {crs_sumber_norm} ke {crs_tujuan_norm}.")
+            else:
+                rio_copy(src, keluar, **profil_cog)
+
+        # Baca ulang metadata hasil COG untuk memastikan overview & dimensi akurat
+        with rasterio.open(keluar) as dst:
+            lebar = dst.width
+            tinggi = dst.height
+            jumlah_band = dst.count
+            jumlah_overview = (
+                len(dst.overviews(1))
+                if dst.count >= 1
+                else _hitung_jumlah_overview(lebar, tinggi)
             )
-
-        profil_cog: dict[str, str | int | bool] = {
-            "driver": "COG",
-            "BLOCKSIZE": 512,
-            "OVERVIEW_RESAMPLING": "AVERAGE",
-            "RESAMPLING": "BILINEAR" if jenis == "ortho" else "NEAREST",
-            "BIGTIFF": "IF_SAFER",
-            **opsi_kompresi,
-        }
-
-        if perlu_reproyeksi or src.crs is None:
-            with WarpedVRT(
-                src,
-                src_crs=crs_efektif_sumber,
-                crs=target_crs_obj,
-                resampling=Resampling.bilinear if jenis == "ortho" else Resampling.nearest,
-            ) as vrt:
-                rio_copy(vrt, keluar, **profil_cog)
-                catatan.append(f"Direproyeksikan dari {crs_sumber_norm} ke {crs_tujuan_norm}.")
-        else:
-            rio_copy(src, keluar, **profil_cog)
-
-    # Baca ulang metadata hasil COG untuk memastikan overview & dimensi akurat
-    with rasterio.open(keluar) as dst:
-        lebar = dst.width
-        tinggi = dst.height
-        jumlah_band = dst.count
-        jumlah_overview = len(dst.overviews(1)) if dst.count >= 1 else _hitung_jumlah_overview(lebar, tinggi)
 
     ukuran_sesudah = keluar.stat().st_size
 
