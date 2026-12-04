@@ -72,13 +72,18 @@ function buildVectorStyle(layer: VectorImportLayer) {
 
   return (feature: FeatureLike) => {
     const fillHex = resolveFeatureFillColor(layer, feature);
-    const strokeHex = outlineColor ?? fillHex;
+    const geomType = feature.getGeometry()?.getType() ?? '';
+    const isLineGeom = geomType === 'LineString' || geomType === 'MultiLineString';
+
+    // Untuk Line, warna garis mengikuti warna kategori/kelas (fillHex).
+    // Untuk Polygon, warna garis tepi mengikuti outlineColor (atau fillHex jika belum diset).
+    const strokeHex = isLineGeom ? fillHex : (outlineColor ?? fillHex);
     const labelVal =
       showLabels && labelField ? String(feature.get(labelField) ?? '') : '';
 
     return new Style({
       stroke:
-        noOutline || strokeWidth <= 0
+        (!isLineGeom && noOutline) || strokeWidth <= 0
           ? undefined
           : new Stroke({ color: strokeHex, width: strokeWidth }),
       fill: noFill ? undefined : new Fill({ color: `${fillHex}${hexAlpha}` }),

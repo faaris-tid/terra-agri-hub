@@ -371,7 +371,7 @@ export const SymbologyModal: React.FC<SymbologyModalProps> = ({ layerId, onClose
                     onChange={(e) =>
                       setLayerStyle(layer.id, {
                         color: e.target.value,
-                        outlineColor: st.outlineColor ?? e.target.value,
+                        ...(isPolygon ? {} : { outlineColor: e.target.value }),
                       })
                     }
                     className="w-12 h-8 border border-slate-300 rounded-lg p-0.5 cursor-pointer disabled:opacity-40"
