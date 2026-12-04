@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+from concurrent.futures import ProcessPoolExecutor
 import os
 import sys
 from pathlib import Path
@@ -74,6 +76,7 @@ from terra_geo.cog import buat_cog
 from terra_geo.inspeksi import inspeksi_file, terapkan_konfirmasi
 from terra_geo.measure import luas_geodesik, panjang_geodesik
 from terra_geo.vector import ekspor_vektor, reproyeksi_vektor
+
 router = APIRouter(prefix="/api/geo", tags=["Geoprocessing"])
 
 WORKSPACE_DIR = Path(__file__).resolve().parent.parent / "storage"
@@ -81,6 +84,9 @@ WORKSPACE_DIR.mkdir(parents=True, exist_ok=True)
 
 COG_JOBS: dict[str, dict] = {}
 EKSTENSI_UTAMA = {".shp", ".gpkg", ".geojson", ".json", ".kml", ".kmz", ".tif", ".tiff"}
+
+# Worker proses terpisah khusus konversi COG agar tidak memblokir request SHP / API lain
+_COG_EXECUTOR = ProcessPoolExecutor(max_workers=1)
 
 
 class KonfirmasiCRSRequest(BaseModel):
@@ -138,6 +144,7 @@ def _ambil_file_sumber(file_id: str) -> Path:
 class InspeksiLokalRequest(BaseModel):
     path_lokal: str
 
+
 # G1: Inspeksi file (mendukung multi-berkas Shapefile: .shp + .shx + .dbf + .prj)
 @router.post("/inspeksi")
 async def api_inspeksi(
@@ -191,6 +198,7 @@ def api_inspeksi_lokal(req: InspeksiLokalRequest):
 
     hasil = inspeksi_file(tujuan)
     return {"file_id": file_id, **asdict(hasil)}
+
 
 # G1: Browser Folder
 _SKRIP_DIALOG = """
@@ -254,7 +262,6 @@ def api_browse_folder(path: str):
     for entry in entries:
         if entry.name.startswith(".") or entry.name.startswith("$"):
             continue
-        # Satu entri yang terkunci tidak boleh menggagalkan seluruh daftar
         try:
             is_dir = entry.is_dir()
             ext = "" if is_dir else entry.suffix.lower()
@@ -278,6 +285,8 @@ def api_browse_folder(path: str):
         "parent_path": parent_path,
         "items": items,
     }
+
+
 # G1: Konfirmasi CRS
 @router.post("/konfirmasi-crs")
 def api_konfirmasi_crs(req: KonfirmasiCRSRequest):
@@ -334,20 +343,44 @@ def api_impor_vektor(req: ImporVektorRequest):
         raise HTTPException(status_code=400, detail=str(exc))
 
 
-# G3: Ortho / DSM ke COG (Background Task)
-def _proses_cog_bg(job_id: str, sumber: Path, req: ImporRasterRequest):
+# G3: Ortho / DSM ke COG (Terisolasi di ProcessPoolExecutor agar tidak menghambat API SHP/Browser)
+def _jalankan_cog_worker(
+    sumber_str: str,
+    keluar_str: str,
+    jenis: Literal["ortho", "dsm"],
+    crs_sumber: str,
+    crs_tujuan: str | None,
+) -> dict:
+    # Sisakan 2 core CPU agar FastAPI & UI tetap responsif saat memproses raster > 1 GB
+    jml_thread = str(max(1, (os.cpu_count() or 4) - 2))
+    os.environ["GDAL_NUM_THREADS"] = jml_thread
+
+    meta = buat_cog(
+        Path(sumber_str),
+        jenis=jenis,
+        crs_sumber=crs_sumber,
+        path_keluar=Path(keluar_str),
+        crs_tujuan=crs_tujuan,
+    )
+    return asdict(meta)
+
+
+async def _proses_cog_bg(job_id: str, sumber: Path, req: ImporRasterRequest):
     COG_JOBS[job_id]["status"] = "berjalan"
     keluar = sumber.parent / f"out_{req.jenis}_cog.tif"
+    loop = asyncio.get_running_loop()
     try:
-        meta = buat_cog(
-            sumber,
-            jenis=req.jenis,
-            crs_sumber=req.crs_sumber,
-            path_keluar=keluar,
-            crs_tujuan=req.crs_tujuan,
+        meta_dict = await loop.run_in_executor(
+            _COG_EXECUTOR,
+            _jalankan_cog_worker,
+            str(sumber),
+            str(keluar),
+            req.jenis,
+            req.crs_sumber,
+            req.crs_tujuan,
         )
         COG_JOBS[job_id]["status"] = "selesai"
-        COG_JOBS[job_id]["metadata"] = asdict(meta)
+        COG_JOBS[job_id]["metadata"] = meta_dict
         COG_JOBS[job_id]["cog_url"] = f"/files/{req.file_id}/{keluar.name}"
     except Exception as exc:
         COG_JOBS[job_id]["status"] = "gagal"
