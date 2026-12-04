@@ -164,6 +164,12 @@ interface HistoryEntry extends HistoryItem {
   redo: () => void;
 }
 
+export interface LocalLoad {
+  path: string;
+  nama: string;
+  tahap: string;
+}
+
 export interface GisState {
   // --- Data Frame CRS ---
   dataFrame: DataFrameState;
@@ -209,6 +215,9 @@ export interface GisState {
   // --- Impor (G1, G2, G3) ---
   importWizard: ImportWizardState;
   importFiles: (files: File[], ortho?: OrthoMeta) => Promise<void>;
+  /** Dataset dari tab Browser yang sedang dimuat di latar belakang. */
+  localLoads: LocalLoad[];
+  loadLocalDataset: (path: string) => Promise<void>;
   confirmImportCrs: (crs: string, jenis?: JenisRaster) => Promise<void>;
   skipCurrentImport: () => Promise<void>;
   closeImportWizard: () => void;
@@ -437,6 +446,71 @@ export const useGisStore = create<GisState>()((set, get) => {
       .finally(() => pollers.delete(job.job_id));
   };
 
+  /** G2: reproyeksi vektor lalu tambahkan sebagai layer. */
+  const imporVektorKeLayer = async (insp: InspeksiResponse, crs: CrsCode, nama: string) => {
+    const r = await geoApi.imporVektor(insp.file_id, crs);
+    const fc = JSON.parse(r.geojson) as GeoJsonFeatureCollection;
+    const layer: VectorImportLayer = {
+      kind: 'vector-import',
+      id: uid('lyr'),
+      name: baseName(nama),
+      visible: true,
+      opacity: 1,
+      fileId: insp.file_id,
+      crsAsli: crs,
+      geojson: fc,
+      geomKind: detectGeomKind(fc),
+      featureCount: r.ringkasan.jumlah_fitur,
+      bbox4326: bboxOf(fc),
+      style: defaultStyle(),
+      ringkasan: r.ringkasan,
+    };
+    addWithHistory(layer);
+    const info = [`${r.ringkasan.jumlah_fitur} fitur`];
+    if (r.ringkasan.jumlah_geometri_diperbaiki)
+      info.push(`${r.ringkasan.jumlah_geometri_diperbaiki} geometri diperbaiki`);
+    if (r.ringkasan.jumlah_geometri_kosong)
+      info.push(`${r.ringkasan.jumlah_geometri_kosong} geometri kosong`);
+    notify(`${nama}: ${info.join(', ')} (${r.ringkasan.crs_sumber} ke EPSG:4326).`, 'success');
+  };
+
+  // ---- Muat dari Browser: seluruhnya di latar belakang, tanpa dialog yang menutupi peta
+  /** file_id yang menunggu konfirmasi CRS -> data pemuatannya. */
+  const menungguCrs = new Map<string, { path: string; nama: string }>();
+
+  const setTahap = (path: string, nama: string, tahap: string) =>
+    set((s) => ({
+      localLoads: [...s.localLoads.filter((l) => l.path !== path), { path, nama, tahap }],
+    }));
+
+  const selesaiMuat = (path: string) =>
+    set((s) => ({ localLoads: s.localLoads.filter((l) => l.path !== path) }));
+
+  const imporDiLatar = async (
+    insp: InspeksiResponse,
+    crs: CrsCode,
+    path: string,
+    nama: string,
+    jenisRaster: JenisRaster,
+  ) => {
+    if (insp.jenis === 'vektor') {
+      setTahap(path, nama, 'Mengimpor vektor...');
+      await imporVektorKeLayer(insp, crs, nama);
+    } else if (insp.jenis === 'raster') {
+      setTahap(path, nama, 'Memulai konversi COG...');
+      const meta: OrthoMeta = { jenis: jenisRaster };
+      const job = await geoApi.mulaiCog({
+        file_id: insp.file_id,
+        jenis: jenisRaster,
+        crs_sumber: crs,
+      });
+      trackCog(job, nama, insp.file_id, crs, meta);
+      notify(`${nama}: konversi COG berjalan di latar belakang.`, 'info');
+    } else {
+      throw new Error('Jenis berkas tidak dikenal.');
+    }
+  };
+
   /** Mengimpor dataset yang CRS-nya sudah pasti, lalu lanjut ke dataset antrean berikutnya. */
   const runImport = async (
     insp: InspeksiResponse,
@@ -446,33 +520,17 @@ export const useGisStore = create<GisState>()((set, get) => {
   ) => {
     const w = get().importWizard;
     const nama = w.current?.nama ?? insp.path;
-    patchWizard({ step: 'importing', error: null });
+
+    // Jika raster dan tidak ada antrean berikutnya, tutup modal langsung agar user bebas bekerja
+    if (insp.jenis === 'raster' && w.queue.length === 0) {
+      set({ importWizard: emptyWizard() });
+    } else {
+      patchWizard({ step: 'importing', error: null });
+    }
+
     try {
       if (insp.jenis === 'vektor') {
-        const r = await geoApi.imporVektor(insp.file_id, crs);
-        const fc = JSON.parse(r.geojson) as GeoJsonFeatureCollection;
-        const layer: VectorImportLayer = {
-          kind: 'vector-import',
-          id: uid('lyr'),
-          name: baseName(nama),
-          visible: true,
-          opacity: 1,
-          fileId: insp.file_id,
-          crsAsli: crs,
-          geojson: fc,
-          geomKind: detectGeomKind(fc),
-          featureCount: r.ringkasan.jumlah_fitur,
-          bbox4326: bboxOf(fc),
-          style: defaultStyle(),
-          ringkasan: r.ringkasan,
-        };
-        addWithHistory(layer);
-        const info = [`${r.ringkasan.jumlah_fitur} fitur`];
-        if (r.ringkasan.jumlah_geometri_diperbaiki)
-          info.push(`${r.ringkasan.jumlah_geometri_diperbaiki} geometri diperbaiki`);
-        if (r.ringkasan.jumlah_geometri_kosong)
-          info.push(`${r.ringkasan.jumlah_geometri_kosong} geometri kosong`);
-        notify(`${nama}: ${info.join(', ')} (${r.ringkasan.crs_sumber} ke EPSG:4326).`, 'success');
+        await imporVektorKeLayer(insp, crs, nama);
       } else if (insp.jenis === 'raster') {
         const meta: OrthoMeta = { ...(w.ortho ?? { jenis: guessRasterKind(nama) }) };
         if (jenisOverride) meta.jenis = jenisOverride;
@@ -483,15 +541,15 @@ export const useGisStore = create<GisState>()((set, get) => {
           crs_sumber: crs,
         });
         trackCog(job, nama, insp.file_id, crs, meta);
-        notify(`${nama}: konversi ke COG dimulai.`, 'info');
+        notify(`${nama}: konversi COG berjalan di latar belakang.`, 'info');
       } else {
         throw new Error('Jenis berkas tidak dikenal.');
       }
     } catch (e) {
       patchWizard(
         fromConfirm
-          ? { step: 'confirm-crs', error: errorMessage(e) }
-          : { step: 'error', error: errorMessage(e) },
+          ? { open: true, step: 'confirm-crs', error: errorMessage(e) }
+          : { open: true, step: 'error', error: errorMessage(e) },
       );
       return;
     }
@@ -716,6 +774,45 @@ export const useGisStore = create<GisState>()((set, get) => {
     importWizard: emptyWizard(),
     cogJobs: [],
 
+    localLoads: [],
+
+    loadLocalDataset: async (path) => {
+      if (get().localLoads.some((l) => l.path === path)) return;
+      const nama = path.split(/[\\/]/).pop() || 'Dataset Lokal';
+      const jenisRaster: JenisRaster = guessRasterKind(nama);
+      setTahap(path, nama, 'Memeriksa file...');
+      try {
+        const insp = await geoApi.inspeksiLokal(path);
+        if (insp.status === 'ditolak') {
+          notify(`${nama}: ${insp.masalah.join('; ') || 'file ditolak.'}`, 'error');
+        } else if (insp.status === 'perlu_konfirmasi' || !insp.crs) {
+          const w = get().importWizard;
+          if (w.open || BUSY_STEPS.has(w.step)) {
+            notify(`${nama}: perlu konfirmasi CRS. Tutup dialog impor lalu muat lagi.`, 'info');
+          } else {
+            menungguCrs.set(insp.file_id, { path, nama });
+            set({
+              importWizard: {
+                ...emptyWizard(),
+                open: true,
+                step: 'confirm-crs',
+                current: { nama, utama: new File([], nama), pendamping: [] },
+                inspeksi: insp,
+                masalah: insp.masalah,
+                ortho: { jenis: jenisRaster },
+              },
+            });
+          }
+        } else {
+          await imporDiLatar(insp, insp.crs, path, nama, jenisRaster);
+        }
+      } catch (e) {
+        notify(`${nama}: ${errorMessage(e)}`, 'error');
+      } finally {
+        selesaiMuat(path);
+      }
+    },
+
     importFiles: async (files, ortho) => {
       const { groups, ditolak } = kelompokkanBerkas(files);
       ditolak.forEach((d) => notify(`${d.nama}: ${d.alasan}`, 'error'));
@@ -733,19 +830,43 @@ export const useGisStore = create<GisState>()((set, get) => {
 
     confirmImportCrs: async (input, jenis) => {
       const w = get().importWizard;
-      if (!w.inspeksi || w.step === 'importing') return;
+      if (!w.inspeksi) return;
       const crs = normalizeEpsg(input);
       if (!crs) {
         patchWizard({ error: `Kode CRS tidak valid: "${input}". Contoh: 32748 atau EPSG:32748.` });
         return;
       }
-      patchWizard({ step: 'importing', error: null });
+      // Dataset dari Browser: tutup dialog, lanjutkan di latar belakang
+      const lokal = menungguCrs.get(w.inspeksi.file_id);
+      if (lokal) {
+        const fileId = w.inspeksi.file_id;
+        const jenisRaster = jenis ?? w.ortho?.jenis ?? guessRasterKind(lokal.nama);
+        menungguCrs.delete(fileId);
+        set({ importWizard: emptyWizard() });
+        setTahap(lokal.path, lokal.nama, 'Menerapkan CRS...');
+        try {
+          const insp = await geoApi.konfirmasiCrs(fileId, crs);
+          await imporDiLatar(insp, crs, lokal.path, lokal.nama, jenisRaster);
+        } catch (e) {
+          notify(`${lokal.nama}: ${errorMessage(e)}`, 'error');
+        } finally {
+          selesaiMuat(lokal.path);
+        }
+        return;
+      }
+
+      const isRaster = w.inspeksi.jenis === 'raster';
+      if (isRaster && w.queue.length === 0) {
+        set({ importWizard: emptyWizard() });
+      } else {
+        patchWizard({ step: 'importing', error: null });
+      }
+
       try {
         const insp = await geoApi.konfirmasiCrs(w.inspeksi.file_id, crs);
-        patchWizard({ inspeksi: insp });
         await runImport(insp, crs, jenis, true);
       } catch (e) {
-        patchWizard({ step: 'confirm-crs', error: errorMessage(e) });
+        patchWizard({ open: true, step: 'confirm-crs', error: errorMessage(e) });
       }
     },
 

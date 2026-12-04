@@ -171,50 +171,9 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
     }
   };
 
-  const handleLoadLocalDataset = async (filePath: string) => {
-    try {
-      const res = await fetch('/api/geo/inspeksi-lokal', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token') ?? ''}`,
-        },
-        body: JSON.stringify({ path_lokal: filePath }),
-      });
-      const data = await bacaJson(res);
-      if (!res.ok) throw new Error(data.detail || 'Gagal membaca file lokal');
-
-      const fileName = filePath.split(/[\\/]/).pop() || 'Dataset Lokal';
-      const jenisDefault = /(^|[^a-z])(dsm|dem|dtm)([^a-z]|$)/i.test(fileName)
-        ? 'dsm'
-        : 'ortho';
-
-      useGisStore.setState({
-        importWizard: {
-          open: true,
-          step:
-            data.status === 'perlu_konfirmasi' || !data.crs
-              ? 'confirm-crs'
-              : 'importing',
-          current: { nama: fileName, files: [] },
-          queue: [],
-          inspeksi: data,
-          masalah: data.masalah || [],
-          error: null,
-          uploadProgress: 100,
-          ortho: { jenis: jenisDefault },
-        },
-      });
-
-      if (data.crs && data.status !== 'perlu_konfirmasi') {
-        await useGisStore.getState().confirmImportCrs(data.crs, jenisDefault);
-      }
-    } catch (err: unknown) {
-      useGisStore
-        .getState()
-        .notify(err instanceof Error ? err.message : 'Gagal memuat file lokal', 'error');
-    }
-  };
+  const localLoads = useGisStore((s) => s.localLoads);
+  const handleLoadLocalDataset = (filePath: string) =>
+    useGisStore.getState().loadLocalDataset(filePath);
 
   // Dengarkan event drop file katalog ke atas kanvas peta
   useEffect(() => {
@@ -403,6 +362,19 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
             </svg>
           </button>
         </div>
+
+        {/* Proses muat dari Browser (latar belakang) */}
+        {localLoads.length > 0 && (
+          <div className="p-2 border-b border-blue-200 bg-blue-50 space-y-1 max-h-28 overflow-y-auto shrink-0">
+            {localLoads.map((l) => (
+              <div key={l.path} title={l.path} className="flex items-center gap-2 text-[11px]">
+                <span className="w-3 h-3 rounded-full border-2 border-blue-600 border-t-transparent animate-spin shrink-0" />
+                <span className="truncate font-semibold text-slate-800 flex-1">{l.nama}</span>
+                <span className="text-[10px] text-blue-700 shrink-0">{l.tahap}</span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* TAB 1: LAYERS & DATA FRAME */}
         {sidebarTab === 'layers' ? (

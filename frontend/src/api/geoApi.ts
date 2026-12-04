@@ -136,6 +136,16 @@ export const geoApi = {
     return data;
   },
 
+  /** G1. Inspeksi file langsung dari disk komputer backend (tanpa unggah). */
+  async inspeksiLokal(pathLokal: string): Promise<InspeksiResponse> {
+    const { data } = await http.post<InspeksiResponse>(
+      `${GEO}/inspeksi-lokal`,
+      { path_lokal: pathLokal },
+      { timeout: 0 },
+    );
+    return data;
+  },
+
   /** G1. Konfirmasi CRS oleh pengguna. Server membalas HasilInspeksi berstatus 'ok'. */
   async konfirmasiCrs(fileId: string, crs: string): Promise<InspeksiResponse> {
     const { data } = await http.post<InspeksiResponse>(`${GEO}/konfirmasi-crs`, {

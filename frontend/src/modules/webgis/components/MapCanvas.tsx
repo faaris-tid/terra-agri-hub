@@ -139,37 +139,6 @@ function buildRasterWebGLStyle(layer: RasterCogLayer) {
   };
 }
 
-function buildVectorStyle(layer: VectorImportLayer) {
-  const { color, fillOpacity, strokeWidth, pointRadius, showLabels, labelField } = layer.style;
-  const hexAlpha = Math.round(fillOpacity * 255)
-    .toString(16)
-    .padStart(2, '0');
-
-  return (feature: FeatureLike) => {
-    const labelVal =
-      showLabels && labelField ? String(feature.get(labelField) ?? '') : '';
-
-    return new Style({
-      stroke: new Stroke({ color, width: strokeWidth }),
-      fill: new Fill({ color: `${color}${hexAlpha}` }),
-      image: new CircleStyle({
-        radius: pointRadius,
-        fill: new Fill({ color }),
-        stroke: new Stroke({ color: '#ffffff', width: 1.5 }),
-      }),
-      text: labelVal
-        ? new Text({
-            text: labelVal,
-            font: '600 11px Inter, sans-serif',
-            fill: new Fill({ color: '#0f172a' }),
-            stroke: new Stroke({ color: '#ffffff', width: 3 }),
-            overflow: true,
-          })
-        : undefined,
-    });
-  };
-}
-
 const measureStyle = new Style({
   stroke: new Stroke({ color: '#d97706', width: 2.5, lineDash: [6, 4] }),
   fill: new Fill({ color: 'rgba(245, 158, 11, 0.2)' }),

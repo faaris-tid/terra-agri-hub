@@ -41,7 +41,6 @@ export const WebGISPage: React.FC = () => {
   const exportLayer = useGisStore((s) => s.exportLayer);
   const layers = useGisStore((s) => s.layers);
   const activeLayerId = useGisStore((s) => s.activeLayerId);
-  const setLayerStyle = useGisStore((s) => s.setLayerStyle);
   const setSelection = useGisStore((s) => s.setSelection);
 
   const [activeTab, setActiveTab] = useState<(typeof RIBBON_TABS)[number]>('Home');
@@ -78,9 +77,6 @@ export const WebGISPage: React.FC = () => {
       };
     }, []);
 
-  const targetSymLayer = layers.find(
-    (l) => l.id === symbologyLayerId && l.kind === 'vector-import',
-  );
   const targetAttrLayer = layers.find(
     (l) => l.id === attrLayerId && l.kind === 'vector-import',
   );
