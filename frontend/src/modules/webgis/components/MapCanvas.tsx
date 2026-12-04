@@ -14,8 +14,7 @@ import Modify from 'ol/interaction/Modify';
 import Select from 'ol/interaction/Select';
 import Snap from 'ol/interaction/Snap';
 import DragBox from 'ol/interaction/DragBox';
-import { click } from 'ol/events/condition';
-import { altKeyOnly } from 'ol/events/condition';
+import { click, altKeyOnly } from 'ol/events/condition';
 import MultiPolygon from 'ol/geom/MultiPolygon';
 import { getArea, getLength } from 'ol/sphere';
 import { Fill, Stroke, Circle as CircleStyle, Style, Text } from 'ol/style';
@@ -80,6 +79,7 @@ export const MapCanvas: React.FC = () => {
   const measureSourceRef = useRef<VectorSource>(new VectorSource());
   const olLayersRef = useRef<globalThis.Map<string, BaseLayer>>(new globalThis.Map());
   const selectInteractionRef = useRef<Select | null>(null);
+
   const dataFrame = useGisStore((s) => s.dataFrame);
   const crsRevision = useGisStore((s) => s.crsRevision);
   const layers = useGisStore((s) => s.layers);
@@ -122,13 +122,11 @@ export const MapCanvas: React.FC = () => {
     const activeProj = map.getView().getProjection();
     const activeCode = activeProj.getCode();
     const olGeom = format.readGeometry(geom4326, {
-          dataProjection: 'EPSG:4326',
-          featureProjection: activeProj,
-        });
-        if (!olGeom) return;
+      dataProjection: 'EPSG:4326',
+      featureProjection: activeProj,
+    });
+    if (!olGeom) return;
 
-    // Jika Data Frame menggunakan proyeksi meter (mis. UTM EPSG:32648 / 3857), hitung planar langsung pada CRS Data Frame;
-    // jika EPSG:4326 (derajat), gunakan geodesik pada proyeksi EPSG:4326.
     const isProjectedMeters = useGisStore.getState().dataFrame.unit === 'm';
     if (olGeom.getType() === 'Polygon') {
       const m2 = isProjectedMeters
@@ -143,7 +141,7 @@ export const MapCanvas: React.FC = () => {
     }
   };
 
-  // 1. Inisialisasi OpenLayers Map sekali
+  // 1. Inisialisasi OpenLayers Map sekali (Default EPSG:4326 di wilayah Indonesia)
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
@@ -160,12 +158,15 @@ export const MapCanvas: React.FC = () => {
       zIndex: 999,
     });
 
+    const initialCenter =
+      dataFrame.crs === 'EPSG:4326' ? [116.5, -2.2] : [12950000, -250000];
+
     const map = new OlMap({
       target: containerRef.current,
       layers: [osmLayer, measureLayer],
       view: new View({
         projection: dataFrame.crs,
-        center: [12950000, -250000],
+        center: initialCenter,
         zoom: 5,
       }),
       controls: defaultControls({ zoom: false, rotate: false }).extend([
@@ -217,7 +218,7 @@ export const MapCanvas: React.FC = () => {
     }
   }, [basemapVisible, basemapType]);
 
-  // 3. Reaksi terhadap perubahan CRS Data Frame (On-the-Fly Reprojection View + Vektor + Sketsa Ruler)
+  // 3. Reaksi terhadap perubahan CRS Data Frame secara manual
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -228,24 +229,32 @@ export const MapCanvas: React.FC = () => {
 
     if (oldProj.getCode() === newProjCode) return;
 
-    const oldExtent = oldView.calculateExtent(map.getSize());
-    let newExtent: number[] | null = null;
-    try {
-      newExtent = transformExtent(oldExtent, oldProj, newProjCode);
-    } catch {
-      newExtent = null;
+    const toNewProj = (b: number[]) => {
+      try {
+        const e = transformExtent(b, 'EPSG:4326', newProjCode);
+        return e.every(Number.isFinite) ? e : null;
+      } catch { return null; }
+    };
+
+    let data4326: number[] | null = null;
+    for (const l of useGisStore.getState().layers) {
+      const b = l.kind === 'vector-import' ? l.bbox4326 : l.extent4326;
+      if (!b) continue;
+      data4326 = data4326
+        ? [Math.min(data4326[0], b[0]), Math.min(data4326[1], b[1]),
+           Math.max(data4326[2], b[2]), Math.max(data4326[3], b[3])]
+        : [...b];
     }
+    const target = (data4326 && toNewProj(data4326)) ?? toNewProj([95, -11, 141, 6]);
 
     const newView = new View({
       projection: newProjCode,
-      center: [0, 0],
+      center: target ? [(target[0] + target[2]) / 2, (target[1] + target[3]) / 2] : [0, 0],
       zoom: 5,
     });
     map.setView(newView);
-
-    if (newExtent && newExtent.every(Number.isFinite)) {
-      newView.fit(newExtent, { size: map.getSize() });
-    }
+    map.updateSize();
+    if (target) newView.fit(target, { size: map.getSize(), padding: [60, 60, 60, 60], maxZoom: 17 });
 
     newView.on('change:resolution', () => {
       const z = newView.getZoom();
@@ -266,11 +275,11 @@ export const MapCanvas: React.FC = () => {
             featureProjection: newProjCode,
           });
           src.addFeatures(features);
+          olLyr?.set('loadedProj', newProjCode);
         }
       }
     });
 
-    // Reproyeksikan ulang sketsa pengukuran & hitung ulang pada CRS Data Frame yang baru
     if (lastSketchedGeom4326) {
       measureSourceRef.current.clear();
       const feats = format.readFeature(
@@ -282,7 +291,7 @@ export const MapCanvas: React.FC = () => {
     }
   }, [crsRevision, dataFrame.crs]);
 
-  // 4. Sinkronisasi daftar layers
+  // 4. Sinkronisasi daftar layers (On-the-Fly ke CRS Data Frame aktif)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -296,7 +305,7 @@ export const MapCanvas: React.FC = () => {
     }
 
     const format = new GeoJSON();
-    const currentProj = map.getView().getProjection().getCode();
+    const currentProj = dataFrame.crs;
 
     layers.forEach((lyr: GisLayer, idx: number) => {
       const zIndex = layers.length - idx + 10;
@@ -316,13 +325,16 @@ export const MapCanvas: React.FC = () => {
             opacity: lyr.opacity,
             zIndex,
           });
+          vecLayer.set('loadedProj', currentProj);
           map.addLayer(vecLayer);
           olLayersRef.current.set(lyr.id, vecLayer);
           olLyr = vecLayer;
 
           const ext = vecSource.getExtent();
           if (ext && ext.every(Number.isFinite) && ext[0] < ext[2]) {
-            map.getView().fit(ext, { padding: [48, 48], maxZoom: 16, duration: 500 });
+            requestAnimationFrame(() =>
+              window.dispatchEvent(new CustomEvent('tdahub:zoom-extent', { detail: { layerId: lyr.id } })),
+            );
           }
         } else if (lyr.kind === 'raster-cog') {
           const cogSource = new GeoTIFF({
@@ -353,34 +365,41 @@ export const MapCanvas: React.FC = () => {
               const targetExt = transformExtent(
                 viewOpts.extent,
                 viewOpts.projection,
-                map.getView().getProjection(),
+                currentProj,
               );
               if (targetExt.every(Number.isFinite)) {
-                map.getView().fit(targetExt, { padding: [40, 40], duration: 500 });
+                window.dispatchEvent(new CustomEvent('tdahub:zoom-extent', { detail: { layerId: lyr.id } }));
               }
             }
           });
         }
       } else {
-              olLyr.setZIndex(zIndex);
-              olLyr.setVisible(lyr.visible);
-              olLyr.setOpacity(lyr.opacity);
-              if (lyr.kind === 'vector-import' && olLyr instanceof VectorLayer) {
-                olLyr.setStyle(buildVectorStyle(lyr));
-                const src = olLyr.getSource();
-                if (src && src.getFeatures().length !== lyr.geojson.features.length) {
-                  src.clear();
-                  src.addFeatures(
-                    format.readFeatures(lyr.geojson, {
-                      dataProjection: 'EPSG:4326',
-                      featureProjection: currentProj,
-                    }),
-                  );
-                }
-              }
+        olLyr.setZIndex(zIndex);
+        olLyr.setVisible(lyr.visible);
+        olLyr.setOpacity(lyr.opacity);
+        if (lyr.kind === 'vector-import' && olLyr instanceof VectorLayer) {
+          olLyr.setStyle(buildVectorStyle(lyr));
+          const src = olLyr.getSource();
+          if (src) {
+            const loadedProj = olLyr.get('loadedProj');
+            if (
+              loadedProj !== currentProj ||
+              src.getFeatures().length !== lyr.geojson.features.length
+            ) {
+              src.clear();
+              src.addFeatures(
+                format.readFeatures(lyr.geojson, {
+                  dataProjection: 'EPSG:4326',
+                  featureProjection: currentProj,
+                }),
+              );
+              olLyr.set('loadedProj', currentProj);
             }
+          }
+        }
+      }
     });
-  }, [layers, setRasterExtent]);
+  }, [layers, dataFrame.crs, setRasterExtent]);
 
   // 5. Event Zoom to Layer / Full Extent
   useEffect(() => {
@@ -521,181 +540,195 @@ export const MapCanvas: React.FC = () => {
     };
   }, [activeTool, measureMode, snapping, layers, measureGeometry]);
 
-  // 7. Selection (Select Rect / Poly) & Editor Tools (Draw Poly, Modify Vertex, Reshape, Cut, Explode)
-    useEffect(() => {
-      const map = mapRef.current;
-      if (!map) return;
+  // 7. Selection (Select Rect / Poly) & Editor Tools
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
 
-      const cleanupFns: (() => void)[] = [];
-      const format = new GeoJSON();
-      const viewProj = map.getView().getProjection().getCode();
+    const cleanupFns: (() => void)[] = [];
+    const format = new GeoJSON();
+    const viewProj = map.getView().getProjection().getCode();
 
-      const highlightStyle = new Style({
-        stroke: new Stroke({ color: '#06b6d4', width: 3.5 }),
-        fill: new Fill({ color: 'rgba(34, 211, 238, 0.35)' }),
-        image: new CircleStyle({
-          radius: 6,
-          fill: new Fill({ color: '#06b6d4' }),
-          stroke: new Stroke({ color: '#ffffff', width: 2 }),
-        }),
-      });
+    const highlightStyle = new Style({
+      stroke: new Stroke({ color: '#06b6d4', width: 3.5 }),
+      fill: new Fill({ color: 'rgba(34, 211, 238, 0.35)' }),
+      image: new CircleStyle({
+        radius: 6,
+        fill: new Fill({ color: '#06b6d4' }),
+        stroke: new Stroke({ color: '#ffffff', width: 2 }),
+      }),
+    });
 
-      const syncSourceToStore = (layerId: string, src: VectorSource, label: string) => {
-        const fc = format.writeFeaturesObject(src.getFeatures(), {
-          featureProjection: viewProj,
-          dataProjection: 'EPSG:4326',
-        }) as unknown as import('../types/gis.types').GeoJsonFeatureCollection;
-        updateLayerGeojson(layerId, fc, label);
-      };
+    const syncSourceToStore = (layerId: string, src: VectorSource, label: string) => {
+      const fc = format.writeFeaturesObject(src.getFeatures(), {
+        featureProjection: viewProj,
+        dataProjection: 'EPSG:4326',
+      }) as unknown as import('../types/gis.types').GeoJsonFeatureCollection;
+      updateLayerGeojson(layerId, fc, label);
+    };
 
-      const attachSnapToVisibleLayers = () => {
-        if (!snapping.enabled) return;
-        for (const olLyr of olLayersRef.current.values()) {
-          if (olLyr instanceof VectorLayer && olLyr.getVisible()) {
-            const src = olLyr.getSource();
-            if (src) {
-              const snap = new Snap({
-                source: src,
-                vertex: snapping.types.vertex || snapping.types.end || snapping.types.point,
-                edge: snapping.types.edge,
-              });
-              map.addInteraction(snap);
-              cleanupFns.push(() => map.removeInteraction(snap));
-            }
-          }
-        }
-      };
-
-      // MODE A: EDITOR AKTIF
-      if (editor.active && editor.target?.type === 'layer') {
-        const targetLayerId = editor.target.layerId;
-        const targetOlLyr = olLayersRef.current.get(targetLayerId);
-        const targetSrc = targetOlLyr instanceof VectorLayer ? targetOlLyr.getSource() : null;
-
-        if (targetSrc) {
-          if (editor.tool === 'draw-polygon') {
-            const drawPoly = new Draw({
-              source: targetSrc,
-              type: 'Polygon',
-              style: highlightStyle,
+    const attachSnapToVisibleLayers = () => {
+      if (!snapping.enabled) return;
+      for (const olLyr of olLayersRef.current.values()) {
+        if (olLyr instanceof VectorLayer && olLyr.getVisible()) {
+          const src = olLyr.getSource();
+          if (src) {
+            const snap = new Snap({
+              source: src,
+              vertex: snapping.types.vertex || snapping.types.end || snapping.types.point,
+              edge: snapping.types.edge,
             });
-            drawPoly.on('drawend', (evt) => {
-              evt.feature.setProperties({ id: `FEAT-${Date.now().toString().slice(-4)}` });
-              setTimeout(() => syncSourceToStore(targetLayerId, targetSrc, 'Draw Polygon'), 0);
-              notify('Poligon baru ditambahkan ke layer.', 'success');
-            });
-            map.addInteraction(drawPoly);
-            cleanupFns.push(() => map.removeInteraction(drawPoly));
-            attachSnapToVisibleLayers();
-          } else if (
-            editor.tool === 'edit-vertex' ||
-            editor.tool === 'add-vertex' ||
-            editor.tool === 'del-vertex' ||
-            editor.tool === 'reshape'
-          ) {
-            const modify = new Modify({
-              source: targetSrc,
-              style: highlightStyle,
-              // del-vertex: klik vertex langsung menghapusnya tanpa perlu tahan Alt
-              deleteCondition:
-                editor.tool === 'del-vertex'
-                  ? click
-                  : (evt) => altKeyOnly(evt) && click(evt),
-            });
-            modify.on('modifyend', () => {
-              syncSourceToStore(targetLayerId, targetSrc, `Edit (${editor.tool})`);
-              notify('Perubahan vertex disimpan ke layer.', 'info');
-            });
-            map.addInteraction(modify);
-            cleanupFns.push(() => map.removeInteraction(modify));
-            attachSnapToVisibleLayers();
-          } else if (editor.tool === 'edit-select' || editor.tool === 'explode' || editor.tool === 'cut-polygon') {
-            const selEdit = new Select({
-              layers: targetOlLyr ? [targetOlLyr as VectorLayer<VectorSource>] : undefined,
-              style: highlightStyle,
-            });
-            selEdit.on('select', (evt) => {
-              const feat = evt.selected[0];
-              if (!feat) return;
-
-              if (editor.tool === 'explode') {
-                const geom = feat.getGeometry();
-                if (geom instanceof MultiPolygon) {
-                  const polys = geom.getPolygons();
-                  targetSrc.removeFeature(feat);
-                  polys.forEach((p, idx) => {
-                    const clone = feat.clone();
-                    clone.setGeometry(p);
-                    clone.set('part', idx + 1);
-                    targetSrc.addFeature(clone);
-                  });
-                  syncSourceToStore(targetLayerId, targetSrc, 'Explode MultiPolygon');
-                  notify(`MultiPolygon dipecah menjadi ${polys.length} bagian.`, 'success');
-                } else {
-                  notify('Fitur ini sudah berupa poligon tunggal.', 'info');
-                }
-              } else if (editor.tool === 'cut-polygon') {
-                notify('Gunakan Reshape / Del Vertex atau hubungkan ke geoprocessing server untuk pemotongan kompleks.', 'info');
-              }
-            });
-            map.addInteraction(selEdit);
-            cleanupFns.push(() => map.removeInteraction(selEdit));
+            map.addInteraction(snap);
+            cleanupFns.push(() => map.removeInteraction(snap));
           }
         }
       }
-      // MODE B: SELECTION BIASA (Bukan Editor, Bukan Ruler)
-      else if (activeTool === 'select-rect' || activeTool === 'select-poly') {
-        const selectClick = new Select({ style: highlightStyle });
-        selectInteractionRef.current = selectClick;
-        selectClick.on('select', () => {
-          const refs = selectClick.getFeatures().getArray().map((f, i) => ({
+    };
+
+    // MODE A: EDITOR AKTIF
+    if (editor.active && editor.target?.type === 'layer') {
+      const targetLayerId = editor.target.layerId;
+      const targetOlLyr = olLayersRef.current.get(targetLayerId);
+      const targetSrc = targetOlLyr instanceof VectorLayer ? targetOlLyr.getSource() : null;
+
+      if (targetSrc) {
+        if (editor.tool === 'draw-polygon') {
+          const drawPoly = new Draw({
+            source: targetSrc,
+            type: 'Polygon',
+            style: highlightStyle,
+          });
+          drawPoly.on('drawend', (evt) => {
+            evt.feature.setProperties({ id: `FEAT-${Date.now().toString().slice(-4)}` });
+            setTimeout(() => syncSourceToStore(targetLayerId, targetSrc, 'Draw Polygon'), 0);
+            notify('Poligon baru ditambahkan ke layer.', 'success');
+          });
+          map.addInteraction(drawPoly);
+          cleanupFns.push(() => map.removeInteraction(drawPoly));
+          attachSnapToVisibleLayers();
+        } else if (
+          editor.tool === 'edit-vertex' ||
+          editor.tool === 'add-vertex' ||
+          editor.tool === 'del-vertex' ||
+          editor.tool === 'reshape'
+        ) {
+          const modify = new Modify({
+            source: targetSrc,
+            style: highlightStyle,
+            deleteCondition:
+              editor.tool === 'del-vertex'
+                ? click
+                : (evt) => altKeyOnly(evt) && click(evt),
+          });
+          modify.on('modifyend', () => {
+            syncSourceToStore(targetLayerId, targetSrc, `Edit (${editor.tool})`);
+            notify('Perubahan vertex disimpan ke layer.', 'info');
+          });
+          map.addInteraction(modify);
+          cleanupFns.push(() => map.removeInteraction(modify));
+          attachSnapToVisibleLayers();
+        } else if (
+          editor.tool === 'edit-select' ||
+          editor.tool === 'explode' ||
+          editor.tool === 'cut-polygon'
+        ) {
+          const selEdit = new Select({
+            layers: targetOlLyr ? [targetOlLyr as VectorLayer<VectorSource>] : undefined,
+            style: highlightStyle,
+          });
+          selEdit.on('select', (evt) => {
+            const feat = evt.selected[0];
+            if (!feat) return;
+
+            if (editor.tool === 'explode') {
+              const geom = feat.getGeometry();
+              if (geom instanceof MultiPolygon) {
+                const polys = geom.getPolygons();
+                targetSrc.removeFeature(feat);
+                polys.forEach((p, idx) => {
+                  const clone = feat.clone();
+                  clone.setGeometry(p);
+                  clone.set('part', idx + 1);
+                  targetSrc.addFeature(clone);
+                });
+                syncSourceToStore(targetLayerId, targetSrc, 'Explode MultiPolygon');
+                notify(`MultiPolygon dipecah menjadi ${polys.length} bagian.`, 'success');
+              } else {
+                notify('Fitur ini sudah berupa poligon tunggal.', 'info');
+              }
+            } else if (editor.tool === 'cut-polygon') {
+              notify(
+                'Gunakan Reshape / Del Vertex atau hubungkan ke geoprocessing server untuk pemotongan kompleks.',
+                'info',
+              );
+            }
+          });
+          map.addInteraction(selEdit);
+          cleanupFns.push(() => map.removeInteraction(selEdit));
+        }
+      }
+    }
+    // MODE B: SELECTION BIASA
+    else if (activeTool === 'select-rect' || activeTool === 'select-poly') {
+      const selectClick = new Select({ style: highlightStyle });
+      selectInteractionRef.current = selectClick;
+      selectClick.on('select', () => {
+        const refs = selectClick
+          .getFeatures()
+          .getArray()
+          .map((f, i) => ({
             source: 'map-selection',
             featureId: (f.getId() as string | number) ?? i,
           }));
-          setSelection(refs);
-          if (refs.length > 0) notify(`${refs.length} fitur terpilih.`, 'success');
-        });
-        map.addInteraction(selectClick);
-        cleanupFns.push(() => map.removeInteraction(selectClick));
+        setSelection(refs);
+        if (refs.length > 0) notify(`${refs.length} fitur terpilih.`, 'success');
+      });
+      map.addInteraction(selectClick);
+      cleanupFns.push(() => {
+        map.removeInteraction(selectClick);
+        selectInteractionRef.current = null;
+      });
 
-        if (activeTool === 'select-rect') {
-          const dragBox = new DragBox({});
-          dragBox.on('boxend', () => {
-            const extent = dragBox.getGeometry().getExtent();
-            const selected = selectClick.getFeatures();
-            selected.clear();
-            for (const olLyr of olLayersRef.current.values()) {
-              if (olLyr instanceof VectorLayer && olLyr.getVisible()) {
-                const src = olLyr.getSource() as VectorSource | null;
-                src?.forEachFeatureIntersectingExtent(extent, (feat) => {
-                  selected.push(feat);
-                });
-              }
+      if (activeTool === 'select-rect') {
+        const dragBox = new DragBox({});
+        dragBox.on('boxend', () => {
+          const extent = dragBox.getGeometry().getExtent();
+          const selected = selectClick.getFeatures();
+          selected.clear();
+          for (const olLyr of olLayersRef.current.values()) {
+            if (olLyr instanceof VectorLayer && olLyr.getVisible()) {
+              const src = olLyr.getSource() as VectorSource | null;
+              src?.forEachFeatureIntersectingExtent(extent, (feat) => {
+                selected.push(feat);
+              });
             }
-            const count = selected.getLength();
-            setSelection(
-              selected.getArray().map((f, i) => ({
-                source: 'box-selection',
-                featureId: (f.getId() as string | number) ?? i,
-              })),
-            );
-            if (count > 0) notify(`${count} fitur terpilih dengan kotak seleksi.`, 'success');
-          });
-          map.addInteraction(dragBox);
-          cleanupFns.push(() => map.removeInteraction(dragBox));
-        }
+          }
+          const count = selected.getLength();
+          setSelection(
+            selected.getArray().map((f, i) => ({
+              source: 'box-selection',
+              featureId: (f.getId() as string | number) ?? i,
+            })),
+          );
+          if (count > 0) notify(`${count} fitur terpilih dengan kotak seleksi.`, 'success');
+        });
+        map.addInteraction(dragBox);
+        cleanupFns.push(() => map.removeInteraction(dragBox));
       }
+    }
 
-      return () => {
-        cleanupFns.forEach((fn) => fn());
-      };
-    }, [activeTool, editor, snapping, layers, setSelection, updateLayerGeojson, notify]);
+    return () => {
+      cleanupFns.forEach((fn) => fn());
+    };
+  }, [activeTool, editor, snapping, layers, setSelection, updateLayerGeojson, notify]);
+
   // 8. Sinkronkan Unselect (clearSelection di store -> hapus sorotan cyan di OpenLayers)
-    useEffect(() => {
-      if (selection.length === 0 && selectInteractionRef.current) {
-        selectInteractionRef.current.getFeatures().clear();
-      }
-    }, [selection]);  
+  useEffect(() => {
+    if (selection.length === 0 && selectInteractionRef.current) {
+      selectInteractionRef.current.getFeatures().clear();
+    }
+  }, [selection]);
+
   const handleResetRuler = () => {
     measureSourceRef.current.clear();
     setDfMeasureValue(null);
@@ -703,15 +736,17 @@ export const MapCanvas: React.FC = () => {
     clearMeasurement();
   };
 
-  // Format angka sesuai pilihan satuan (ha / m2 / km2 atau m / km)
   const formatAreaValue = (m2: number, unit: AreaUnit) => {
-    if (unit === 'ha') return `${(m2 / 10000).toLocaleString('id-ID', { minimumFractionDigits: 3, maximumFractionDigits: 4 })} ha`;
-    if (unit === 'km2') return `${(m2 / 1_000_000).toLocaleString('id-ID', { minimumFractionDigits: 4, maximumFractionDigits: 5 })} km²`;
+    if (unit === 'ha')
+      return `${(m2 / 10000).toLocaleString('id-ID', { minimumFractionDigits: 3, maximumFractionDigits: 4 })} ha`;
+    if (unit === 'km2')
+      return `${(m2 / 1_000_000).toLocaleString('id-ID', { minimumFractionDigits: 4, maximumFractionDigits: 5 })} km²`;
     return `${m2.toLocaleString('id-ID', { maximumFractionDigits: 2 })} m²`;
   };
 
   const formatDistValue = (m: number, unit: DistUnit) => {
-    if (unit === 'km') return `${(m / 1000).toLocaleString('id-ID', { minimumFractionDigits: 3, maximumFractionDigits: 4 })} km`;
+    if (unit === 'km')
+      return `${(m / 1000).toLocaleString('id-ID', { minimumFractionDigits: 3, maximumFractionDigits: 4 })} km`;
     return `${m.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
   };
 
@@ -742,11 +777,17 @@ export const MapCanvas: React.FC = () => {
       onDragLeave={() => setIsDraggingFile(false)}
       onDrop={handleDrop}
     >
-      {/* Header Tab Peta + Basemap Selector (Persis index_2.html) */}
+      {/* Header Tab Peta + Basemap Selector */}
       <div className="h-8 bg-slate-100 border-b border-slate-300 px-2 flex items-center justify-between z-10 shrink-0">
         <div className="flex items-center gap-1">
           <div className="px-3 py-1 bg-white border-t-2 border-t-blue-600 border-x border-slate-300 rounded-t-md text-xs font-semibold text-slate-800 flex items-center gap-2 -mb-[1px]">
-            <svg className="w-3.5 h-3.5 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg
+              className="w-3.5 h-3.5 text-blue-600"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
               <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
             </svg>
             <span>Peta Utama — {dataFrame.crs}</span>
@@ -771,7 +812,7 @@ export const MapCanvas: React.FC = () => {
       <div className="relative flex-1 w-full">
         <div ref={containerRef} className="w-full h-full" />
 
-        {/* FLOATING RULER CARD: Reset + Pilihan Unit + Terhubung CRS Data Frame */}
+        {/* FLOATING RULER CARD */}
         {(activeTool === 'ruler' || measure.result || measure.busy || dfMeasureValue !== null) && (
           <div className="absolute top-3 left-3 z-20 w-72 bg-white/95 backdrop-blur-xs border border-amber-300 rounded-xl shadow-xl p-3 space-y-2.5 text-xs">
             <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
@@ -788,7 +829,6 @@ export const MapCanvas: React.FC = () => {
               </button>
             </div>
 
-            {/* Pemilih Mode (Luas / Jarak) & Pilihan Satuan (Unit) */}
             <div className="flex items-center gap-1.5">
               <div className="grid grid-cols-2 gap-1 bg-slate-100 p-0.5 rounded-lg flex-1">
                 <button
@@ -821,7 +861,6 @@ export const MapCanvas: React.FC = () => {
                 </button>
               </div>
 
-              {/* Dropdown Pilihan Unit */}
               {measureMode === 'Polygon' ? (
                 <select
                   value={areaUnit}
@@ -850,12 +889,9 @@ export const MapCanvas: React.FC = () => {
               Klik titik pada peta, lalu <strong>klik ganda</strong> di titik akhir.
             </p>
 
-            {/* Kotak Hasil: Terhubung ke CRS Data Frame + Geodesik Server */}
             <div className="bg-amber-50/85 border border-amber-200 rounded-lg p-2.5 space-y-1.5 font-mono text-xs">
               <div className="flex justify-between items-baseline">
-                <span className="text-[10px] text-slate-600">
-                  CRS Aktif ({dataFrame.crs}):
-                </span>
+                <span className="text-[10px] text-slate-600">CRS Aktif ({dataFrame.crs}):</span>
                 <span className="font-bold text-slate-900">
                   {dfMeasureValue !== null
                     ? measureMode === 'Polygon'
@@ -887,7 +923,6 @@ export const MapCanvas: React.FC = () => {
               </div>
             )}
 
-            {/* Tombol Reset Garis */}
             <div className="flex justify-end">
               <button
                 type="button"
@@ -941,11 +976,19 @@ export const MapCanvas: React.FC = () => {
               &minus;
             </button>
             <button
-              onClick={() => window.dispatchEvent(new CustomEvent('tdahub:zoom-extent', { detail: {} }))}
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent('tdahub:zoom-extent', { detail: {} }))
+              }
               title="Full Extent (Semua Layer Aktif)"
               className="w-9 h-9 hover:bg-blue-50 text-slate-700 hover:text-blue-600 flex items-center justify-center transition"
             >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <svg
+                className="w-4 h-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
                 <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
               </svg>
             </button>
@@ -965,7 +1008,7 @@ export const MapCanvas: React.FC = () => {
         )}
       </div>
 
-      {/* 5. STATUS BAR BAWAH (Persis index_2.html) */}
+      {/* STATUS BAR BAWAH */}
       <footer className="h-7 bg-white border-t border-slate-300 px-3 flex items-center justify-between text-[11px] text-slate-600 shrink-0 z-20">
         <div className="flex items-center gap-3 overflow-x-auto whitespace-nowrap font-mono">
           <div>

@@ -50,7 +50,7 @@ export const ImportWizardModal: React.FC<{
   const skipCurrentImport = useGisStore((s) => s.skipCurrentImport);
   const closeImportWizard = useGisStore((s) => s.closeImportWizard);
 
-  const [selectedPreset, setSelectedPreset] = useState('EPSG:32748');
+  const [selectedPreset, setSelectedPreset] = useState('');
   const [customEpsg, setCustomEpsg] = useState('');
   const [rasterJenis, setRasterJenis] = useState<JenisRaster>('ortho');
   const [isDragging, setIsDragging] = useState(false);
@@ -295,6 +295,9 @@ export const ImportWizardModal: React.FC<{
                   }}
                   className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
                 >
+                  <option value="" disabled>
+                    -- Pilih Sistem Koordinat Asli Data (Wajib) --
+                  </option>
                   {DATA_FRAME_PRESETS.map((p) => (
                     <option key={p.code} value={p.code}>
                       {p.code} — {p.name}
@@ -348,6 +351,7 @@ export const ImportWizardModal: React.FC<{
                 </button>
                 <button
                   type="submit"
+                  disabled={!selectedPreset && !customEpsg.trim()}
                   className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs"
                 >
                   Terapkan CRS &amp; Impor

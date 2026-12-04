@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { authApi, kebunApi } from '../../../api/geoApi';
 import { geoApi, kelompokkanBerkas, namaBerkasEkspor, unduhBlob } from '../../../api/geoApi';
 import { UNAUTHORIZED_EVENT, errorMessage, getToken, isAbortError, setToken } from '../../../api/axiosClient';
-import { crsLabel, ensureCrs, initProjections, normalizeEpsg } from '../utils/crsProj4';
+import { ensureCrs, initProjections, normalizeEpsg } from '../utils/crsProj4';
 import type {
   Bbox,
   CogJobEntry,
@@ -113,7 +113,8 @@ function bboxOf(fc: GeoJsonFeatureCollection): Bbox | null {
 }
 
 /** Tebakan jenis raster dari nama berkas saat drag-and-drop tanpa dialog Upload Ortho. */
-const guessRasterKind = (nama: string): JenisRaster => (/(^|[^a-z])(dsm|dem|dtm)([^a-z]|$)/i.test(nama) ? 'dsm' : 'ortho');
+const guessRasterKind = (nama: string): JenisRaster =>
+  /(^|[^a-z])(dsm|dem|dtm)([^a-z]|$)/i.test(nama) ? 'dsm' : 'ortho';
 
 const clock = () => {
   const d = new Date();
@@ -158,12 +159,6 @@ interface HistoryEntry extends HistoryItem {
 export interface GisState {
   // --- Data Frame CRS ---
   dataFrame: DataFrameState;
-  /**
-   * Naik setiap kali CRS Data Frame berubah. MapCanvas harus bereaksi terhadapnya dengan
-   * membuat View baru pada proyeksi baru DAN membangun ulang fitur semua layer vektor dari
-   * `geojson` EPSG:4326 (readFeatures dengan featureProjection baru). Mengganti View saja
-   * membuat geometri vektor tidak ikut direproyeksi.
-   */
   crsRevision: number;
   setDataFrameCrs: (input: string) => Promise<boolean>;
 
@@ -291,7 +286,7 @@ export const useGisStore = create<GisState>()((set, get) => {
     set((s) => {
       const layers = [...s.layers];
       layers.splice(Math.max(0, Math.min(index, layers.length)), 0, layer);
-      return { layers, activeLayerId: s.activeLayerId ?? layer.id };
+      return { layers, activeLayerId: layer.id };
     });
 
   const detachLayer = (id: string): number => {
@@ -323,23 +318,21 @@ export const useGisStore = create<GisState>()((set, get) => {
   };
 
   const patchLayer = (id: string, patch: Partial<GisLayer>) =>
-    set((s) => ({ layers: s.layers.map((l) => (l.id === id ? ({ ...l, ...patch } as GisLayer) : l)) }));
+    set((s) => ({
+      layers: s.layers.map((l) => (l.id === id ? ({ ...l, ...patch } as GisLayer) : l)),
+    }));
 
   const setVisibleRaw = (id: string, visible: boolean) => patchLayer(id, { visible });
 
+  // Layer baru masuk tanpa mengubah CRS Data Frame aktif (tetap di EPSG:4326 kecuali diubah manual)
   const addWithHistory = (layer: GisLayer) => {
-      const isFirstLayer = get().layers.length === 0;
-      insertLayer(layer, 0);
-      record(
-        `Tambah layer: ${layer.name}`,
-        () => void detachLayer(layer.id),
-        () => insertLayer(layer, 0),
-      );
-      // Seperti ArcMap: jika ini layer pertama di Data Frame, ikuti CRS asli layer tersebut
-      if (isFirstLayer && layer.crsAsli) {
-        void get().setDataFrameCrs(layer.crsAsli);
-      }
-    };
+    insertLayer(layer, 0);
+    record(
+      `Tambah layer: ${layer.name}`,
+      () => void detachLayer(layer.id),
+      () => insertLayer(layer, 0),
+    );
+  };
 
   // ---- toast ----
   const notify = (message: string, type: ToastType = 'info') => {
@@ -372,7 +365,9 @@ export const useGisStore = create<GisState>()((set, get) => {
     set((s) => ({ cogJobs: [...s.cogJobs, entry] }));
 
     const updateJob = (patch: Partial<CogJobEntry>) =>
-      set((s) => ({ cogJobs: s.cogJobs.map((j) => (j.jobId === job.job_id ? { ...j, ...patch } : j)) }));
+      set((s) => ({
+        cogJobs: s.cogJobs.map((j) => (j.jobId === job.job_id ? { ...j, ...patch } : j)),
+      }));
 
     const ac = new AbortController();
     pollers.set(job.job_id, ac);
@@ -418,7 +413,12 @@ export const useGisStore = create<GisState>()((set, get) => {
   };
 
   /** Mengimpor dataset yang CRS-nya sudah pasti, lalu lanjut ke dataset antrean berikutnya. */
-  const runImport = async (insp: InspeksiResponse, crs: CrsCode, jenisOverride: JenisRaster | undefined, fromConfirm: boolean) => {
+  const runImport = async (
+    insp: InspeksiResponse,
+    crs: CrsCode,
+    jenisOverride: JenisRaster | undefined,
+    fromConfirm: boolean,
+  ) => {
     const w = get().importWizard;
     const nama = w.current?.nama ?? insp.path;
     patchWizard({ step: 'importing', error: null });
@@ -443,20 +443,26 @@ export const useGisStore = create<GisState>()((set, get) => {
         };
         addWithHistory(layer);
         const info = [`${r.ringkasan.jumlah_fitur} fitur`];
-        if (r.ringkasan.jumlah_geometri_diperbaiki) info.push(`${r.ringkasan.jumlah_geometri_diperbaiki} geometri diperbaiki`);
-        if (r.ringkasan.jumlah_geometri_kosong) info.push(`${r.ringkasan.jumlah_geometri_kosong} geometri kosong`);
+        if (r.ringkasan.jumlah_geometri_diperbaiki)
+          info.push(`${r.ringkasan.jumlah_geometri_diperbaiki} geometri diperbaiki`);
+        if (r.ringkasan.jumlah_geometri_kosong)
+          info.push(`${r.ringkasan.jumlah_geometri_kosong} geometri kosong`);
         notify(`${nama}: ${info.join(', ')} (${r.ringkasan.crs_sumber} ke EPSG:4326).`, 'success');
       } else if (insp.jenis === 'raster') {
         const meta: OrthoMeta = { ...(w.ortho ?? { jenis: guessRasterKind(nama) }) };
         if (jenisOverride) meta.jenis = jenisOverride;
-        const job = await geoApi.mulaiCog({ ...meta, file_id: insp.file_id, jenis: meta.jenis, crs_sumber: crs });
+        const job = await geoApi.mulaiCog({
+          ...meta,
+          file_id: insp.file_id,
+          jenis: meta.jenis,
+          crs_sumber: crs,
+        });
         trackCog(job, nama, insp.file_id, crs, meta);
         notify(`${nama}: konversi ke COG dimulai.`, 'info');
       } else {
         throw new Error('Jenis berkas tidak dikenal.');
       }
     } catch (e) {
-      // CRS yang salah ditolak server (mis. hasil di luar rentang derajat): beri kesempatan memilih ulang.
       patchWizard(
         fromConfirm
           ? { step: 'confirm-crs', error: errorMessage(e) }
@@ -483,7 +489,9 @@ export const useGisStore = create<GisState>()((set, get) => {
       uploadProgress: 0,
     });
     try {
-      const insp = await geoApi.inspeksi(group, { onProgress: (p) => patchWizard({ uploadProgress: p }) });
+      const insp = await geoApi.inspeksi(group, {
+        onProgress: (p) => patchWizard({ uploadProgress: p }),
+      });
       patchWizard({ inspeksi: insp, masalah: insp.masalah });
       if (insp.status === 'ditolak') {
         patchWizard({ step: 'rejected' });
@@ -498,15 +506,26 @@ export const useGisStore = create<GisState>()((set, get) => {
   };
 
   return {
-    // ---------------------------------------------------------------- Data Frame
-    dataFrame: { crs: 'EPSG:3857', name: crsLabel('EPSG:3857'), unit: 'm', status: 'ready', error: null },
+    // ---------------------------------------------------------------- Data Frame (Default tetap EPSG:4326)
+    dataFrame: {
+      crs: 'EPSG:4326',
+      name: 'WGS 84 (Geographic)',
+      unit: 'degrees',
+      status: 'ready',
+      error: null,
+    },
     crsRevision: 0,
 
     setDataFrameCrs: async (input) => {
       const code = normalizeEpsg(input);
       const prev = get().dataFrame;
       if (!code) {
-        set({ dataFrame: { ...prev, error: `Kode CRS tidak valid: "${input}". Contoh: 32748 atau EPSG:32748.` } });
+        set({
+          dataFrame: {
+            ...prev,
+            error: `Kode CRS tidak valid: "${input}". Contoh: 32748 atau EPSG:32748.`,
+          },
+        });
         return false;
       }
       if (code === prev.crs && prev.status === 'ready') {
@@ -517,14 +536,21 @@ export const useGisStore = create<GisState>()((set, get) => {
       set({ dataFrame: { ...prev, status: 'loading', error: null } });
       try {
         const info = await ensureCrs(code);
-        if (mySeq !== dfSeq) return false; // sudah ada permintaan CRS yang lebih baru
+        if (mySeq !== dfSeq) return false;
         set((s) => ({
-          dataFrame: { crs: info.code, name: info.name, unit: info.unit, status: 'ready', error: null },
+          dataFrame: {
+            crs: info.code,
+            name: info.name,
+            unit: info.unit,
+            status: 'ready',
+            error: null,
+          },
           crsRevision: s.crsRevision + 1,
         }));
         return true;
       } catch (e) {
-        if (mySeq === dfSeq) set({ dataFrame: { ...prev, status: 'ready', error: errorMessage(e) } });
+        if (mySeq === dfSeq)
+          set({ dataFrame: { ...prev, status: 'ready', error: errorMessage(e) } });
         return false;
       }
     },
@@ -536,7 +562,8 @@ export const useGisStore = create<GisState>()((set, get) => {
     setSelectMode: (mode) => set({ selectMode: mode, activeTool: mode }),
 
     snapping: { enabled: true, types: { point: true, end: true, vertex: true, edge: false } },
-    toggleSnapping: () => set((s) => ({ snapping: { ...s.snapping, enabled: !s.snapping.enabled } })),
+    toggleSnapping: () =>
+      set((s) => ({ snapping: { ...s.snapping, enabled: !s.snapping.enabled } })),
     toggleSnapType: (type) =>
       set((s) => ({
         snapping: { ...s.snapping, types: { ...s.snapping.types, [type]: !s.snapping.types[type] } },
@@ -601,51 +628,53 @@ export const useGisStore = create<GisState>()((set, get) => {
       );
     },
 
-    // Slider mengubah nilai terus-menerus, jadi tidak dicatat ke riwayat.
-    setLayerOpacity: (id, opacity) => patchLayer(id, { opacity: Math.min(1, Math.max(0, opacity)) }),
+    setLayerOpacity: (id, opacity) =>
+      patchLayer(id, { opacity: Math.min(1, Math.max(0, opacity)) }),
 
     setLayerStyle: (id, patch) =>
-          set((s) => ({
-            layers: s.layers.map((l) =>
-              l.id === id && l.kind === 'vector-import' ? { ...l, style: { ...l.style, ...patch } } : l,
-            ),
-          })),
+      set((s) => ({
+        layers: s.layers.map((l) =>
+          l.id === id && l.kind === 'vector-import' ? { ...l, style: { ...l.style, ...patch } } : l,
+        ),
+      })),
 
     updateLayerGeojson: (id, geojson, actionLabel = 'Edit Geometri') => {
-          const prev = get().layers.find((l) => l.id === id);
-          if (!prev || prev.kind !== 'vector-import') return;
-          const prevGeojson = prev.geojson;
-          const applyFc = (fc: GeoJsonFeatureCollection) =>
-            set((s) => ({
-              layers: s.layers.map((l) =>
-                l.id === id && l.kind === 'vector-import'
-                  ? {
-                      ...l,
-                      geojson: fc,
-                      featureCount: fc.features.length,
-                      bbox4326: bboxOf(fc),
-                      geomKind: detectGeomKind(fc),
-                    }
-                  : l,
-              ),
-            }));
+      const prev = get().layers.find((l) => l.id === id);
+      if (!prev || prev.kind !== 'vector-import') return;
+      const prevGeojson = prev.geojson;
+      const applyFc = (fc: GeoJsonFeatureCollection) =>
+        set((s) => ({
+          layers: s.layers.map((l) =>
+            l.id === id && l.kind === 'vector-import'
+              ? {
+                  ...l,
+                  geojson: fc,
+                  featureCount: fc.features.length,
+                  bbox4326: bboxOf(fc),
+                  geomKind: detectGeomKind(fc),
+                }
+              : l,
+          ),
+        }));
 
-          applyFc(geojson);
-          record(
-            `${actionLabel}: ${prev.name}`,
-            () => applyFc(prevGeojson),
-            () => applyFc(geojson),
-          );
-        },
+      applyFc(geojson);
+      record(
+        `${actionLabel}: ${prev.name}`,
+        () => applyFc(prevGeojson),
+        () => applyFc(geojson),
+      );
+    },
 
-        renameLayer: (id, nama) => {
+    renameLayer: (id, nama) => {
       const trimmed = nama.trim();
       if (trimmed) patchLayer(id, { name: trimmed });
     },
     setActiveLayer: (id) => set({ activeLayerId: id }),
     setRasterExtent: (id, extent4326) =>
       set((s) => ({
-        layers: s.layers.map((l) => (l.id === id && l.kind === 'raster-cog' ? { ...l, extent4326 } : l)),
+        layers: s.layers.map((l) =>
+          l.id === id && l.kind === 'raster-cog' ? { ...l, extent4326 } : l,
+        ),
       })),
     setBasemapVisible: (visible) => set({ basemapVisible: visible }),
     setHierarchyVisible: (key, visible) =>
@@ -667,7 +696,7 @@ export const useGisStore = create<GisState>()((set, get) => {
         queue: [...w.queue, ...groups],
         ortho: sibuk ? w.ortho : (ortho ?? null),
       });
-      if (!sibuk) await nextImport(); // bila sibuk, dataset ini diproses setelah yang sekarang
+      if (!sibuk) await nextImport();
     },
 
     confirmImportCrs: async (input, jenis) => {
@@ -709,7 +738,7 @@ export const useGisStore = create<GisState>()((set, get) => {
       set((s) => ({ measure: { ...s.measure, busy: true, error: null } }));
       try {
         const hasil = await geoApi.ukur(geometri);
-        if (mySeq !== measureSeq) return; // hasil lama, ada pengukuran yang lebih baru
+        if (mySeq !== measureSeq) return;
         set({ measure: { busy: false, error: null, result: { ...hasil, label, at: Date.now() } } });
       } catch (e) {
         if (mySeq !== measureSeq) return;
@@ -796,13 +825,17 @@ export const useGisStore = create<GisState>()((set, get) => {
     },
 
     login: async (username, password) => {
-      const user = await authApi.login(username.trim(), password); // galat dilempar ke formulir
+      const user = await authApi.login(username.trim(), password);
       set({ user, authStatus: 'authed' });
       void get().loadEstates();
     },
 
     registerAndLogin: async (payload) => {
-      await authApi.register({ ...payload, username: payload.username.trim(), full_name: payload.full_name.trim() });
+      await authApi.register({
+        ...payload,
+        username: payload.username.trim(),
+        full_name: payload.full_name.trim(),
+      });
       await get().login(payload.username, payload.password);
     },
 
@@ -858,10 +891,6 @@ export const useGisStore = create<GisState>()((set, get) => {
   };
 });
 
-/**
- * Panggil sekali dari WebGISPage: mendaftarkan proyeksi, memulihkan sesi login, dan
- * mendengarkan sesi habis (401). Mengembalikan fungsi pembersih untuk useEffect.
- */
 export function initGisStore(): () => void {
   initProjections();
   const onUnauthorized = () => {
@@ -879,6 +908,5 @@ export function initGisStore(): () => void {
   };
 }
 
-// Selector kecil agar komponen tidak mengulang logika.
 export const selectCanEdit = (s: GisState) => canEditBoundaries(s.user);
 export const selectActiveLayer = (s: GisState) => s.layers.find((l) => l.id === s.activeLayerId);
