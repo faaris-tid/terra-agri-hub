@@ -171,49 +171,49 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
   };
 
   const handleLoadLocalDataset = async (filePath: string) => {
-    try {
-      const res = await fetch('/api/geo/inspeksi-lokal', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token') ?? ''}`,
-        },
-        body: JSON.stringify({ path_lokal: filePath }),
-      });
-      const data = await bacaJson(res);
-      if (!res.ok) throw new Error(data.detail || 'Gagal membaca file lokal');
-
       const fileName = filePath.split(/[\\/]/).pop() || 'Dataset Lokal';
-      const jenisDefault = /(^|[^a-z])(dsm|dem|dtm)([^a-z]|$)/i.test(fileName)
-        ? 'dsm'
-        : 'ortho';
+      useGisStore.getState().notify(`Memeriksa "${fileName}"...`, 'info');
+      try {
+        const res = await fetch('/api/geo/inspeksi-lokal', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${localStorage.getItem('token') ?? ''}`,
+          },
+          body: JSON.stringify({ path_lokal: filePath }),
+        });
+        const data = await bacaJson(res);
+        if (!res.ok) throw new Error(data.detail || 'Gagal membaca file lokal');
 
-      useGisStore.setState({
-        importWizard: {
-          open: true,
-          step:
-            data.status === 'perlu_konfirmasi' || !data.crs
-              ? 'confirm-crs'
-              : 'importing',
-          current: { nama: fileName, files: [] },
-          queue: [],
-          inspeksi: data,
-          masalah: data.masalah || [],
-          error: null,
-          uploadProgress: 100,
-          ortho: { jenis: jenisDefault },
-        },
-      });
+        const jenisDefault = /(^|[^a-z])(dsm|dem|dtm)([^a-z]|$)/i.test(fileName)
+          ? 'dsm'
+          : 'ortho';
 
-      if (data.crs && data.status !== 'perlu_konfirmasi') {
-        await useGisStore.getState().confirmImportCrs(data.crs, jenisDefault);
+        const perluKonfirmasi = data.status === 'perlu_konfirmasi' || !data.crs;
+
+        useGisStore.setState({
+          importWizard: {
+            open: perluKonfirmasi,
+            step: perluKonfirmasi ? 'confirm-crs' : 'idle',
+            current: { nama: fileName, files: [] },
+            queue: [],
+            inspeksi: data,
+            masalah: data.masalah || [],
+            error: null,
+            uploadProgress: 100,
+            ortho: { jenis: jenisDefault },
+          },
+        });
+
+        if (!perluKonfirmasi) {
+          await useGisStore.getState().confirmImportCrs(data.crs, jenisDefault);
+        }
+      } catch (err: unknown) {
+        useGisStore
+          .getState()
+          .notify(err instanceof Error ? err.message : 'Gagal memuat file lokal', 'error');
       }
-    } catch (err: unknown) {
-      useGisStore
-        .getState()
-        .notify(err instanceof Error ? err.message : 'Gagal memuat file lokal', 'error');
-    }
-  };
+    };
 
   // Dengarkan event drop file katalog ke atas kanvas peta
   useEffect(() => {

@@ -421,7 +421,14 @@ export const useGisStore = create<GisState>()((set, get) => {
   ) => {
     const w = get().importWizard;
     const nama = w.current?.nama ?? insp.path;
-    patchWizard({ step: 'importing', error: null });
+
+    // Jika raster dan tidak ada antrean berikutnya, tutup modal langsung agar user bebas bekerja
+    if (insp.jenis === 'raster' && w.queue.length === 0) {
+      set({ importWizard: emptyWizard() });
+    } else {
+      patchWizard({ step: 'importing', error: null });
+    }
+
     try {
       if (insp.jenis === 'vektor') {
         const r = await geoApi.imporVektor(insp.file_id, crs);
@@ -458,15 +465,15 @@ export const useGisStore = create<GisState>()((set, get) => {
           crs_sumber: crs,
         });
         trackCog(job, nama, insp.file_id, crs, meta);
-        notify(`${nama}: konversi ke COG dimulai.`, 'info');
+        notify(`${nama}: konversi COG berjalan di latar belakang.`, 'info');
       } else {
         throw new Error('Jenis berkas tidak dikenal.');
       }
     } catch (e) {
       patchWizard(
         fromConfirm
-          ? { step: 'confirm-crs', error: errorMessage(e) }
-          : { step: 'error', error: errorMessage(e) },
+          ? { open: true, step: 'confirm-crs', error: errorMessage(e) }
+          : { open: true, step: 'error', error: errorMessage(e) },
       );
       return;
     }
@@ -701,19 +708,24 @@ export const useGisStore = create<GisState>()((set, get) => {
 
     confirmImportCrs: async (input, jenis) => {
       const w = get().importWizard;
-      if (!w.inspeksi || w.step === 'importing') return;
+      if (!w.inspeksi) return;
       const crs = normalizeEpsg(input);
       if (!crs) {
         patchWizard({ error: `Kode CRS tidak valid: "${input}". Contoh: 32748 atau EPSG:32748.` });
         return;
       }
-      patchWizard({ step: 'importing', error: null });
+      const isRaster = w.inspeksi.jenis === 'raster';
+      if (isRaster && w.queue.length === 0) {
+        set({ importWizard: emptyWizard() });
+      } else {
+        patchWizard({ step: 'importing', error: null });
+      }
+
       try {
         const insp = await geoApi.konfirmasiCrs(w.inspeksi.file_id, crs);
-        patchWizard({ inspeksi: insp });
         await runImport(insp, crs, jenis, true);
       } catch (e) {
-        patchWizard({ step: 'confirm-crs', error: errorMessage(e) });
+        patchWizard({ open: true, step: 'confirm-crs', error: errorMessage(e) });
       }
     },
 
