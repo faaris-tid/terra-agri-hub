@@ -28,6 +28,7 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
   const setActiveLayer = useGisStore((s) => s.setActiveLayer);
   const setLayerVisible = useGisStore((s) => s.setLayerVisible);
   const setLayerOpacity = useGisStore((s) => s.setLayerOpacity);
+  const setLayerStyle = useGisStore((s) => s.setLayerStyle);
   const moveLayer = useGisStore((s) => s.moveLayer);
   const removeLayer = useGisStore((s) => s.removeLayer);
   const setBasemapVisible = useGisStore((s) => s.setBasemapVisible);
@@ -40,9 +41,10 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
   const [collapsed, setCollapsed] = useState(false);
   const [filterText, setFilterText] = useState('');
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
+  const [isSliding, setIsSliding] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; layer: GisLayer } | null>(null);
 
-  // Modal Data Frame CRS (persis Modal 1 di index_2.html)
+  // Modal Data Frame CRS
   const [crsModalOpen, setCrsModalOpen] = useState(false);
   const [selectedCrs, setSelectedCrs] = useState<string>(dataFrame.crs);
   const [customEpsg, setCustomEpsg] = useState('');
@@ -50,6 +52,17 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
   const filteredLayers = layers.filter((l) =>
     l.name.toLowerCase().includes(filterText.toLowerCase()),
   );
+
+  const resolveGeomType = (layer: GisLayer): 'point' | 'line' | 'polygon' | 'raster' => {
+    if (layer.kind !== 'vector-import') return 'raster';
+    if (layer.geomKind === 'point' || layer.geomKind === 'line' || layer.geomKind === 'polygon') {
+      return layer.geomKind;
+    }
+    const firstType = layer.geojson?.features?.find((f) => f.geometry)?.geometry?.type ?? '';
+    if (firstType.endsWith('Point')) return 'point';
+    if (firstType.endsWith('LineString')) return 'line';
+    return 'polygon';
+  };
 
   const handleDropReorder = (targetIdx: number) => {
     if (draggedIdx === null || draggedIdx === targetIdx) {
@@ -118,6 +131,7 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
       <aside
         className="w-72 bg-white border-r border-slate-300 flex flex-col shrink-0 z-10 select-none"
         onClick={() => setCtxMenu(null)}
+        onPointerUp={() => setIsSliding(false)}
       >
         {/* Header Tab: Layers | Browser + Tombol Collapse */}
         <div className="flex items-center justify-between border-b border-slate-200 px-2 pt-1.5 bg-slate-50/70">
@@ -237,12 +251,22 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
                       editor.active &&
                       editor.target?.type === 'layer' &&
                       editor.target.layerId === layer.id;
+                    const geomType = resolveGeomType(layer);
 
                     return (
                       <div
                         key={layer.id}
-                        draggable
-                        onDragStart={() => setDraggedIdx(index)}
+                        draggable={!isSliding}
+                        onDragStart={(e) => {
+                          if (
+                            isSliding ||
+                            (e.target as HTMLElement).closest('input[type="range"]')
+                          ) {
+                            e.preventDefault();
+                            return;
+                          }
+                          setDraggedIdx(index);
+                        }}
                         onDragOver={(e) => e.preventDefault()}
                         onDrop={() => handleDropReorder(index)}
                         onClick={() => setActiveLayer(layer.id)}
@@ -273,12 +297,12 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
                             />
                             <span className="flex items-center justify-center w-4 shrink-0">
                               {layer.kind === 'vector-import' ? (
-                                layer.geomKind === 'point' ? (
+                                geomType === 'point' ? (
                                   <span
                                     className="w-3 h-3 rounded-full inline-block border border-white shadow-2xs"
                                     style={{ background: layer.style.color }}
                                   />
-                                ) : layer.geomKind === 'line' ? (
+                                ) : geomType === 'line' ? (
                                   <span
                                     className="w-3.5 h-1 rounded-full inline-block"
                                     style={{ background: layer.style.color }}
@@ -327,27 +351,89 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
                           </div>
                         </div>
 
-                        {/* Slider Opasitas saat layer dipilih */}
-                        {isSelected && (
-                          <div
-                            className="mt-1.5 pt-1 border-t border-slate-200/70 flex items-center gap-2 text-[10px] text-slate-500"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <span>Opasitas:</span>
-                            <input
-                              type="range"
-                              min={0.1}
-                              max={1}
-                              step={0.05}
-                              value={layer.opacity}
-                              onChange={(e) => setLayerOpacity(layer.id, parseFloat(e.target.value))}
-                              className="flex-1 accent-blue-600 h-1 cursor-pointer"
-                            />
-                            <span className="font-mono w-8 text-right">
-                              {Math.round(layer.opacity * 100)}%
-                            </span>
-                          </div>
-                        )}
+                        {/* Kontrol Quick-Style: Opasitas + Size saat layer dipilih */}
+                        {isSelected && (() => {
+                          const isPoint = geomType === 'point';
+
+                          return (
+                            <div
+                              draggable={false}
+                              onPointerDown={(e) => {
+                                e.stopPropagation();
+                                setIsSliding(true);
+                              }}
+                              onPointerUp={() => setIsSliding(false)}
+                              onMouseDown={(e) => {
+                                e.stopPropagation();
+                                setIsSliding(true);
+                              }}
+                              onMouseUp={() => setIsSliding(false)}
+                              onDragStart={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                              className="mt-1.5 pt-1.5 border-t border-slate-200/70 space-y-1.5 text-[10px] text-slate-500"
+                            >
+                              {/* Slider Opasitas (Semua jenis layer: Polygon, Line, Point, Raster) */}
+                              <div className="flex items-center gap-2">
+                                <span className="w-12 shrink-0">Opasitas:</span>
+                                <input
+                                  type="range"
+                                  min={0.1}
+                                  max={1}
+                                  step={0.05}
+                                  value={layer.opacity}
+                                  onChange={(e) =>
+                                    setLayerOpacity(layer.id, parseFloat(e.target.value))
+                                  }
+                                  className="flex-1 accent-blue-600 h-1.5 cursor-pointer"
+                                />
+                                <span className="font-mono w-9 text-right">
+                                  {Math.round(layer.opacity * 100)}%
+                                </span>
+                              </div>
+
+                              {/* Slider Size (Semua layer vektor: Point, Line, maupun Polygon) */}
+                              {layer.kind === 'vector-import' && (
+                                <div className="flex items-center gap-2">
+                                  <span className="w-12 shrink-0">
+                                    {isPoint
+                                      ? 'Titik:'
+                                      : geomType === 'line'
+                                        ? 'Tebal:'
+                                        : 'Outline:'}
+                                  </span>
+                                  <input
+                                    type="range"
+                                    min={isPoint ? 2 : 0.5}
+                                    max={isPoint ? 20 : 10}
+                                    step={0.5}
+                                    value={
+                                      isPoint
+                                        ? (layer.style.pointRadius ?? 6)
+                                        : (layer.style.strokeWidth ?? 2)
+                                    }
+                                    onChange={(e) => {
+                                      const val = parseFloat(e.target.value);
+                                      if (isPoint) {
+                                        setLayerStyle(layer.id, { pointRadius: val });
+                                      } else {
+                                        setLayerStyle(layer.id, { strokeWidth: val });
+                                      }
+                                    }}
+                                    className="flex-1 accent-blue-600 h-1.5 cursor-pointer"
+                                  />
+                                  <span className="font-mono w-9 text-right">
+                                    {isPoint
+                                      ? `${layer.style.pointRadius ?? 6}px`
+                                      : `${layer.style.strokeWidth ?? 2}px`}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })}
@@ -457,7 +543,7 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
         )}
       </aside>
 
-      {/* Context Menu Klik Kanan Layer (6 Opsi Persis index_2.html + Export G5) */}
+      {/* Context Menu Klik Kanan Layer */}
       {ctxMenu && (
         <div
           style={{
@@ -552,7 +638,7 @@ export const LayerSidebar: React.FC<LayerSidebarProps> = ({
         </div>
       )}
 
-      {/* MODAL DATA FRAME COORDINATE SYSTEM (Persis index_2.html) */}
+      {/* MODAL DATA FRAME COORDINATE SYSTEM */}
       {crsModalOpen && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <form
