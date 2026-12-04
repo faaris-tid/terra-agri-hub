@@ -1,6 +1,6 @@
 # Kontrak Geoprocessing
 
-Status: draf untuk disepakati bersama tim WebGIS. Mengacu pada `spesifikasi_webgis_tahap_1.md`.
+Status: G1-G5 sudah diimplementasikan dan dipakai backend; G6 belum. Diperbarui 4 Desember 2026. Mengacu pada [spesifikasi tahap 1](../spesifikasi_webgis_tahap_1.md).
 
 Dokumen ini menetapkan **apa yang dijanjikan modul geoprocessing** kepada bagian server (FastAPI) dan WebGIS: nama fungsi, masukan, keluaran, dan aturan galat. Selama kontrak ini dipegang, kedua sisi bisa dikerjakan paralel.
 
@@ -24,7 +24,7 @@ Dokumen ini menetapkan **apa yang dijanjikan modul geoprocessing** kepada bagian
 | G5 | Ekspor | `vector.py` | 1 | Tidak |
 | G6 | Jalur zigzag | `mission.py` | 1b | Tidak |
 
-## 3. G1: Inspeksi file (sudah ada)
+## 3. G1: Inspeksi file (sudah ditulis)
 
 ```python
 inspeksi_file(path) -> HasilInspeksi
@@ -62,39 +62,42 @@ Perilaku per format:
 
 Shapefile ditolak bila `.shx` atau `.dbf` hilang. GeoTIFF tanpa georeferensi ditolak.
 
-## 4. G2: Reproyeksi vektor (belum ditulis)
+## 4. G2: Reproyeksi vektor (sudah ditulis)
 
 ```python
-reproyeksi_vektor(path_masuk, crs_sumber: str, path_keluar) -> RingkasanTransformasi
+reproyeksi_vektor(path_masuk, crs_sumber: str, path_keluar, *, layer=None, izinkan_timpa_crs=False) -> RingkasanTransformasi
 ```
 
-- Masukan harus sudah lewat G1 dengan status `ok` atau sudah dikonfirmasi.
-- Keluaran: GeoJSON dalam EPSG:4326.
-- Geometri tidak valid diperbaiki dan dicatat jumlahnya.
-- `RingkasanTransformasi` memuat: CRS sumber, CRS tujuan, nama transformasi yang dipakai, jumlah fitur, jumlah geometri diperbaiki. Isinya langsung dipakai untuk tabel `import_log`.
+- `crs_sumber` adalah CRS yang sudah dikonfirmasi (hasil G1 atau pilihan pengguna), format `EPSG:<kode>`.
+- Fungsi memanggil G1 sendiri. File yang `ditolak` atau bukan vektor menghasilkan `ValueError`.
+- **Bila file mendeklarasikan CRS yang berbeda dari `crs_sumber`, fungsi menolak** (`ValueError`), kecuali `izinkan_timpa_crs=True`. Ini mencegah CRS tertimpa diam-diam.
+- Geometri tidak valid diperbaiki di CRS sumber sebelum reproyeksi, lalu dihitung.
+- Keluaran: GeoJSON dalam EPSG:4326. File masukan tidak diubah, dan file keluaran tidak boleh sama dengan masukan.
+- Hasil transformasi yang keluar dari rentang derajat ditolak (tanda CRS sumber salah).
+- `RingkasanTransformasi`: `path_keluar`, `crs_sumber`, `crs_tujuan`, `transformasi` (nama dan akurasi dari PROJ), `jumlah_fitur`, `jumlah_geometri_diperbaiki`, `jumlah_geometri_kosong`. Isinya langsung dipakai untuk tabel `import_log`.
+- GeoPackage dengan beberapa layer: pilih lewat parameter `layer`.
 
-## 5. G3: Ortho ke COG (belum ditulis)
+## 5. G3: Ortho/DSM ke COG (sudah ditulis)
 
 ```python
-buat_cog(path_geotiff, jenis: "ortho" | "dsm", crs_sumber: str, path_keluar) -> MetadataCOG
+buat_cog(path_geotiff, jenis: "ortho" | "dsm", crs_sumber: str, path_keluar, *, crs_tujuan=None, kompresi=None, izinkan_timpa_crs=False) -> MetadataCOG
 ```
 
-Mengikuti standar di spesifikasi bagian 10:
+- Bila `crs_tujuan` kosong, CRS sumber dipertahankan. Server memakai bawaan `EPSG:3857`.
+- File divalidasi lewat G1. CRS file yang berbeda dari `crs_sumber` ditolak kecuali `izinkan_timpa_crs=True`.
 
-| Parameter | Nilai |
+| Parameter | Nilai di kode |
 |---|---|
-| Overview | otomatis (2, 4, 8, 16, dst.), resampling `AVERAGE` |
-| Ukuran ubin | 512 x 512 |
-| Kompresi RGB | WEBP atau JPEG (kualitas 85 sampai 90, `YCbCr`) |
-| Kompresi DSM/DEM | DEFLATE atau LERC (lossless) |
+| Ukuran ubin | 512 |
+| Resampling overview | `AVERAGE` |
+| Kompresi ortho | `WEBP` kualitas 85 (bawaan); `JPEG` YCbCr bila diminta lewat `kompresi` |
+| Kompresi DSM | `DEFLATE` dengan predictor 2 (bawaan); `LERC` bila diminta |
 
-`MetadataCOG`: CRS asli, ukuran, jumlah overview, ukuran file sebelum dan sesudah, kompresi yang dipakai.
+`MetadataCOG`: `path_keluar`, `jenis`, `crs_asli`, `crs_keluar`, `lebar`, `tinggi`, `jumlah_band`, `jumlah_overview`, `ukuran_sebelum_bytes`, `ukuran_sesudah_bytes`, `kompresi`, `catatan`.
 
-Karena lama, server menjalankannya sebagai tugas latar belakang dengan status (`antri`, `berjalan`, `selesai`, `gagal`).
+Server menjalankannya di proses terpisah (satu worker) dengan status `antri`, `berjalan`, `selesai`, `gagal`.
 
-Ditunda sampai diuji di mesin server: pilihan WEBP atau JPEG, dan penanganan nilai kosong (nodata) serta kanal alpha di tepi ortho. Lihat bagian 9.
-
-## 6. G4: Pengukuran (sudah ada)
+## 6. G4: Pengukuran (sudah ditulis)
 
 ```python
 luas_geodesik(geometri) -> HasilUkur
@@ -112,13 +115,17 @@ epsg_utm(zona, belahan) -> "EPSG:327xx"
 - Geometri yang melintasi batas zona UTM menghasilkan `catatan` peringatan pada `bandingkan_luas`.
 - Koordinat di luar rentang derajat ditolak (`ValueError`), sehingga data UTM tidak sengaja dihitung sebagai derajat.
 
-## 7. G5: Ekspor (belum ditulis)
+## 7. G5: Ekspor (sudah ditulis)
 
 ```python
-ekspor_vektor(path_geojson, format: "geojson" | "shapefile" | "gpkg", crs_tujuan: str, path_keluar) -> RingkasanEkspor
+ekspor_vektor(path_geojson, format: "geojson" | "shapefile" | "gpkg", crs_tujuan: str, path_keluar, *, layer=None) -> RingkasanEkspor
 ```
 
-CRS tujuan diterapkan lewat transformasi eksplisit yang dicatat di ringkasan.
+- Masukan harus data EPSG:4326 (CRS penyimpanan). File dengan CRS lain ditolak.
+- CRS tujuan diterapkan lewat transformasi eksplisit yang dicatat di ringkasan.
+- **Shapefile:** hanya satu jenis geometri per file. Data campuran (misalnya poligon dan garis) atau GeometryCollection ditolak dengan saran memakai GeoPackage atau GeoJSON. Nama kolom lebih dari 10 karakter dipotong oleh format Shapefile, dan itu dicatat di `catatan`.
+- **GeoPackage:** nama layer bawaan adalah nama file keluaran.
+- `RingkasanEkspor`: `path_keluar`, `format`, `crs_asal`, `crs_tujuan`, `transformasi`, `jumlah_fitur`, `catatan`.
 
 ## 8. G6: Jalur zigzag, tahap 1b (belum ditulis)
 
@@ -148,8 +155,8 @@ Sisi server mengubah galat ini menjadi respons API yang jelas bagi pengguna.
 
 ## 11. Hal yang masih terbuka
 
-1. **WEBP atau JPEG** untuk COG: bergantung pada build GDAL di PC server. Perlu uji.
-2. **Nodata dan kanal alpha** di tepi ortho: belum diatur di spesifikasi.
-3. **Satu metode luas untuk disimpan:** usulan di sini geodesik. Perlu disepakati dengan tim WebGIS karena angka UTM dan geodesik berbeda.
-4. **DGN95 / TM-3 dan SRGI2013:** ditunda ke tahap lanjutan menurut spesifikasi. Kontrak ini belum mencakupnya.
-5. **Bentuk pemanggilan dari FastAPI:** pemanggilan langsung sebagai fungsi, atau lewat proses terpisah untuk G3. Disepakati bersama sisi server.
+1. **Pemilihan WEBP atau JPEG** belum memeriksa dukungan GDAL; WEBP selalu dipakai kecuali diminta lain.
+2. **Nodata dan kanal alpha:** untuk JPEG 4 band, `catatan` menyebut konversi ke 3 band, tetapi kode belum melakukan konversi itu secara eksplisit.
+3. **Jumlah thread:** server membatasi `GDAL_NUM_THREADS`, tetapi `buat_cog` menyetel `ALL_CPUS` sehingga batas tersebut kemungkinan tidak berlaku.
+4. **Metode luas yang disimpan:** usulan geodesik; `blok.luas_ha` saat ini diisi klien.
+5. **DGN95 / TM-3 dan SRGI2013:** ditunda ke tahap lanjutan.

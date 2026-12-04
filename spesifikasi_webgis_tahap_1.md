@@ -1,6 +1,6 @@
 # Spesifikasi WebGIS Tahap 1
 
-Status: final untuk tahap 1. Dokumen ini menjadi acuan pengerjaan awal dan selaras dengan `keputusan.md`.
+Status: final untuk tahap 1. Dokumen ini menjadi acuan pengerjaan awal dan selaras dengan [catatan keputusan](catatan_keputusan_perancangan.md).
 
 ## 1. Tujuan
 
@@ -119,3 +119,27 @@ Objek kunci yang menghubungkan modul nantinya: blok, unit drone, misi, operator.
 3. Analisis AI di atas ortho: hitung pohon, NDVI, pengukuran jalan dan parit, deteksi genangan dan titik panas.
 
 Tabel tugas (job) dan status hasil dirancang sejak awal agar tahap ini tidak membongkar skema.
+
+## 12. Status implementasi (4 Desember 2026)
+
+Bagian 1-11 adalah target. Bagian ini mencatat selisihnya dengan kode.
+
+| Langkah (bagian 9) | Keadaan | Yang belum |
+|---|---|---|
+| 1. Peta dan Data Frame CRS | Kode ada | Bukti uji akurasi di 3 CRS belum tercatat |
+| 2. Skema data, akun, hierarki | Sebagian | Ubah/hapus blok, `/api/auth/me`, layar login, penegakan hak akses |
+| 3. Impor/ekspor vektor | Kode ada | `import_log`, ekspor blok dari database, bukti uji data nyata |
+| 4. Unggah ortho dan COG | Kode ada | Tabel `layer_raster`, tautan ke blok dan tanggal terbang, label akurasi tersimpan |
+| 5. Pengukuran geodesik | Kode ada | Perbandingan dengan QGIS/ArcMap belum tercatat |
+| 6. Swipe dan misi (1b) | Belum | |
+
+Skema yang sudah ada di `backend/app/models.py`:
+
+| Tabel | Kolom |
+|---|---|
+| `users` | id, username, full_name, hashed_password, role, is_active, created_at |
+| `estates` | id, kode_estate, nama_estate, default_utm_epsg, geom, created_at |
+| `divisi` | id, estate_id, kode_divisi, nama_divisi, geom, created_at |
+| `blok` | id, divisi_id, kode_blok, tahun_tanam, luas_ha, jumlah_pokok, geom, created_at |
+
+Peran di kode: `admin`, `manager`, `surveyor` (bagian 3 menyebut operator).

@@ -1,17 +1,24 @@
 # Changelog
 
-Semua perubahan penting pada proyek ini dicatat di file ini.
-
-Formatnya mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), dan proyek ini berencana memakai [Semantic Versioning](https://semver.org/lang/id/).
+Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
 ## [Belum dirilis]
 
-### Ditambahkan
-- Dokumen spesifikasi WebGIS tahap 1 (`docs/spesifikasi-webgis-tahap1.md`).
-- Catatan keputusan perancangan (`docs/keputusan.md`).
-- Aturan `.gitignore` untuk data geospasial dan foto drone.
-- Keputusan perancangan K1–K9 yang dikunci (arsitektur Data Frame CRS, Python FastAPI, basemap OSM, PC server lokal, standar kompresi piramida COG, dan evaluasi RustGIS).
-- Dokumentasi awal proyek pada `README.md`.
+### 2026-12-04
+- Ditambahkan: browser folder di panel samping (dialog folder, muat file lokal, drag ke peta).
+- Ditambahkan: pengaturan ukuran simbol di panel layer.
+- Diubah: konversi COG berjalan di proses terpisah.
+- Diperbaiki: browser folder (proxy Vite, dialog folder, pesan galat).
+- Diubah: dokumentasi diselaraskan dengan kode.
 
-### Diubah
-- Penyesuaian ruang lingkup CRS Tahap 1 di `docs/spesifikasi-webgis-tahap1.md` dengan menunda DGN95 / TM-3 ke tahap lanjutan agar fokus pada WGS84 dan UTM.
+### 2026-12-03
+- Ditambahkan: antarmuka React, editor geometri, drag-and-drop impor, pengukuran (G4).
+- Ditambahkan: alur impor G1-G3.
+- Diperbaiki: bug raster dan pembatalan pilihan.
+- Dihapus: `frontend.rar`.
+
+### 2026-12-02
+- Ditambahkan: peta dasar dan Data Frame CRS (langkah 1).
+- Ditambahkan: paket geoprocessing `terra_geo`.
+- Ditambahkan: backend FastAPI dan PostGIS (langkah 2).
+- Ditambahkan: spesifikasi tahap 1, catatan keputusan K1-K9, `.gitignore` data geospasial.

@@ -13,6 +13,8 @@ Status: **Terbuka**, **Diputuskan**, atau **Diganti**.
   - Antarmuka peta menerapkan konsep **Data Frame CRS** (seperti ArcMap): pengguna bebas mengganti proyeksi tampilan (Web Mercator, WGS84, atau UTM zona lokal) secara *on-the-fly* menggunakan OpenLayers + `proj4js`.
   - Data baru dengan CRS berbeda otomatis ditransformasikan agar menumpuk presisi dengan layer yang sudah ada.
 
+- Keadaan kode (4 Desember 2026): geometri tabel memakai SRID 4326; `import_log` belum ada.
+
 ## K2. Transformasi datum dan ruang lingkup CRS awal
 
 - Status: **Diputuskan**
@@ -31,6 +33,8 @@ Status: **Terbuka**, **Diputuskan**, atau **Diganti**.
 - Status: **Diputuskan**
 - Keputusan: **OpenStreetMap (OSM)** sebagai peta dasar awal.
 - Alasan: gratis, aman untuk penggunaan komersial dengan atribusi standar, ringan untuk koneksi lapangan, dan dapat diproyeksikan ulang secara *on-the-fly* oleh OpenLayers mengikuti pilihan *Data Frame CRS*.
+
+- Keadaan kode (4 Desember 2026): OSM tersedia; kode juga menyediakan basemap Esri Street dan Esri World Imagery. Ketentuan pemakaian Esri perlu diperiksa dan keputusan ini perlu dikonfirmasi.
 
 ## K5. Hosting dan infrastruktur server
 
@@ -53,6 +57,8 @@ Status: **Terbuka**, **Diputuskan**, atau **Diganti**.
 - Status: **Diputuskan**
 - Urutan: WebGIS dulu, lalu pengolahan semi-manual, lalu pengolahan otomatis, lalu fitur lanjutan.
 - Alasan: WebGIS adalah fondasi bagi klaster lain, dan CRS serta akurasi adalah risiko terbesar yang perlu diuji paling awal.
+
+- Keadaan kode (4 Desember 2026): WebGIS sedang dibangun (React + OpenLayers, FastAPI, `terra_geo`).
 
 ## K8. Pengelompokan fitur menjadi enam klaster
 
